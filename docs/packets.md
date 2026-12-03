@@ -68,11 +68,16 @@ and sets `prose_verified=false`. A missing statement is an explicit omission.
 Dropped counts, routes and diagnostics appear in `omitted` and make
 `summary_complete=false`.
 
-If detailed projection exceeds the byte allowance, a navigation packet retains
-claim statuses and the explanation link, drops statements and records
-`details: "packet_byte_limit"`. If even that packet exceeds the allowance,
-construction fails. Consumers can therefore distinguish a smaller successful
-view from an absent result.
+When the detailed packet exceeds the allowance, the builder reserves every
+selected claim's status, assessment qualifications, stored identities and
+explanation link. It uses the remaining bytes for selected statements with
+their verification, typed qualifications and challenge identifiers, followed by whole sections for
+objections, assumptions, premise claims, arguments and evidence, then additional
+selected-claim references. A section that exceeds the remaining space is omitted.
+The omission count for that section is included when it fits.
+The packet reports `summary_complete=false` and `omitted.details="packet_byte_limit"`.
+Request a larger projection of the same assessment for the missing details.
+If even the reserved fields exceed the allowance, request fewer claims.
 
 ## Retrieve a registered result again
 
@@ -124,6 +129,32 @@ Embedded consumers use `ReasoningService::packet_with_limits`,
 `RegisteredAssessmentOptions::packet_limits`. The caller of the registered host
 must enforce its entry allowlist. The host also decides when to discard or
 restore conversation context.
+
+## Request claim results for a model
+
+On `eal_assess_known` and `eal_get_known_packet`, use `"view":"claims"` when the
+question depends on the assessed claim and its premises. Both tools return the
+same `EAL/registered-claims/1` shape. Forward the MCP `structuredContent` once.
+For example, a host that needs the historical scope can retrieve it before
+asking the model to decide a current case.
+
+```json
+{"entry_id":"demo","assessment_id":"ASSESSMENT_ID_FROM_RESPONSE","claim":"works","view":"claims","packet_limits":{"max_bytes":4096}}
+```
+
+`claim_result` and `premise_claims` carry the retained statements, their statuses
+and prose qualifications. A supported claim with `prose_verified:false` still
+has an unchecked correspondence between the authored statement and the formal
+claim. An unsupported claim alone cannot establish its opposite.
+`assessment_complete` describes the computation. `packet_summary_complete` and
+`packet_omitted` describe the underlying bounded packet. A partial packet can
+contain every statement a particular question needs. Inspect the relevant IDs,
+statements and truncation flags before relying on them.
+
+Use the returned `entry_id`, `assessment_id` and `claim` with the default
+`"view":"packet"` for argument routes, method outputs, observation times or
+evidence about why a predicate failed. Both views use the same allowlisted
+historical result. A host can request a larger packet if details were omitted.
 
 ## Prepare model input from the retained result
 

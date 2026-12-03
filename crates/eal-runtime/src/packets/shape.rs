@@ -1,4 +1,4 @@
-use eal_core::{ExecutionLimits, canonical::canonical_json_bytes};
+use eal_core::ExecutionLimits;
 use serde_json::{Map, Value};
 
 pub(super) fn mapping(value: Option<&Value>) -> Option<&Map<String, Value>> {
@@ -108,7 +108,7 @@ pub(crate) fn host_limits() -> ExecutionLimits {
 /// Stored records have a separate admission ceiling from per-observation assessment budgets.
 /// The walker checks ignored payloads as well, before any recursive clone or serializer.
 pub(crate) fn preflight(value: &Value) -> Result<(), String> {
-    walk(value, 0, &mut 0, &mut 0)
+    size(value).map(|_| ())
 }
 
 fn walk(item: &Value, depth: usize, nodes: &mut usize, bytes: &mut usize) -> Result<(), String> {
@@ -165,5 +165,7 @@ fn string_size(s: &str) -> Result<usize, String> {
         .sum::<usize>())
 }
 pub(super) fn size(value: &Value) -> Result<usize, String> {
-    Ok(canonical_json_bytes(value, &host_limits())?.len())
+    let mut bytes = 0;
+    walk(value, 0, &mut 0, &mut bytes)?;
+    Ok(bytes)
 }
