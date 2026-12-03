@@ -263,7 +263,28 @@ pub(super) fn observation_time(
     assessed_evidence: &Value,
     record: &Value,
 ) -> Result<(), String> {
-    if record["run_id"] != assessed_evidence["run_id"] {
+    // An unavailable dependency stops assessment before the child record is
+    // examined. The collection can still contain a receipt for that child.
+    if let Some(issues) = assessed_evidence["availability_issues"].as_array()
+        && issues.iter().any(|issue| {
+            issue.as_str().and_then(AvailabilityIssue::parse)
+                == Some(AvailabilityIssue::DependencyUnavailable)
+        })
+    {
+        return if assessed_evidence.get("run_id").is_none()
+            && assessed_evidence["status"] == "unavailable"
+            && issues.len() == 1
+        {
+            Ok(())
+        } else {
+            Err("A blocked dependency cannot have an assessed observation".into())
+        };
+    }
+    if assessed_evidence["run_id"]
+        .as_str()
+        .is_none_or(|id| id.trim().is_empty())
+        || record["run_id"] != assessed_evidence["run_id"]
+    {
         return Err("Observation ID differs from the assessed evidence".into());
     }
     let parsed = record["collected_at"]

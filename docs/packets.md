@@ -180,7 +180,11 @@ An optional collection must match the assessment's collection ID, source and
 canonical context fingerprint. Every projected observation must have the assessed
 evidence's run ID. Age uses original `collected_at`, including reused observations.
 Successful records retain observation time, age and freshness. Failed acquisition
-retains its attempt time and `no_observation`. Invalid timestamps remain explicit.
+retains its attempt time and `no_observation`. If an unavailable parent stopped
+evaluation before the child record was examined, the packet retains
+`dependency_unavailable` and leaves out that record's identifier and time.
+A referenced observation must still match the assessment. Invalid timestamps
+remain explicit.
 
 The builder assigns evidence requirements according to their retained meaning:
 
