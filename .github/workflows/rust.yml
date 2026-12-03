@@ -67,7 +67,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: emmett08/aspic_visualisation
-          ref: 6c8c5c2e052f3d27c0382f6de37eee1e96d0a69d
+          ref: 7d3d5d7ac6ada525491ddb9295fb2765be0079b8
           path: consumer-checkout
           persist-credentials: false
       - name: Install Node for the complete consumer import check

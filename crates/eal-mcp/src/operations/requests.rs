@@ -69,6 +69,7 @@ enum FieldKind {
     Limit,
     Offset,
     Packet,
+    View,
 }
 
 pub const DEFAULT_LIMIT: usize = 50;
@@ -124,6 +125,7 @@ macro_rules! field_type {
     (Limit) => { usize };
     (Offset) => { usize };
     (Packet) => { PacketBudget };
+    (View) => { RegisteredView };
 }
 
 macro_rules! operations {
@@ -207,8 +209,8 @@ operations! {
     Packet(PacketRequest) => ("packet", Operator, false, "Return compact claim results with a reference to the full explanation.") { required {assessment_id: Identifier} optional {claim: NullableIdentifier, packet_limits: Packet} },
     Sources(SourcesRequest) => ("sources", Registered, false, "List developer-registered EAL sources and their selectable claims.") { required {} optional {limit: Limit, offset: Offset} },
     FindClaims(FindClaimsRequest) => ("find_claims", Registered, false, "Find registered claim metadata; use an exact entry ID and claim to assess.") { required {} optional {query: NullableText, claim: NullableText, limit: Limit} },
-    AssessKnown(AssessKnownRequest) => ("assess_known", Registered, true, "Reuse compatible observations or collect missing evidence for a registered claim.") { required {entry_id: Identifier, claim: Identifier} optional {packet_limits: Packet} },
-    GetKnownPacket(GetKnownPacketRequest) => ("get_known_packet", Registered, false, "Retrieve a bounded packet for a stored assessment of an allowed registered claim without collecting evidence or reassessing. Original assessment and observation times remain historical.") { required {entry_id: Identifier, assessment_id: Identifier, claim: Identifier} optional {packet_limits: Packet} },
+    AssessKnown(AssessKnownRequest) => ("assess_known", Registered, true, "Reuse compatible observations or collect missing evidence for a registered claim.") { required {entry_id: Identifier, claim: Identifier} optional {packet_limits: Packet, view: View} },
+    GetKnownPacket(GetKnownPacketRequest) => ("get_known_packet", Registered, false, "Retrieve a bounded packet for a stored assessment of an allowed registered claim without collecting evidence or reassessing. Original assessment and observation times remain historical.") { required {entry_id: Identifier, assessment_id: Identifier, claim: Identifier} optional {packet_limits: Packet, view: View} },
     Grounded(GroundedRequest) => ("grounded", Operator, false, "Compute Dung grounded semantics for an explicitly supplied finite attack graph.") { required {arguments: Strings, attacks: Attacks} optional {} },
 }
 
@@ -295,6 +297,8 @@ impl FieldKind {
             Self::Limit => LIMIT.schema(DEFAULT_LIMIT),
             Self::Offset => OFFSET.schema(DEFAULT_OFFSET),
             Self::Packet => packet_schema(),
+            Self::View => json!({"type":"string","enum":["packet","claims"],"default":"packet",
+                "description":"Use claims for claim and premise statements, status and qualifications. Use packet for evidence, methods and argument routes."}),
         }
     }
     fn validate(self, key: &str, value: &Value) -> Result<(), String> {
@@ -327,6 +331,7 @@ impl FieldKind {
             Self::Limit => return LIMIT.check(key, value).map(|_| ()),
             Self::Offset => return OFFSET.check(key, value).map(|_| ()),
             Self::Packet => return validate_packet(value),
+            Self::View => RegisteredView::read(value).is_some(),
         };
         valid
             .then_some(())
@@ -386,6 +391,23 @@ trait FieldValue: Sized {
 fn read_field<T: FieldValue>(value: &Value) -> Result<T, String> {
     T::read(value).ok_or_else(|| "Invalid typed operation request [EAL_OPERATION_SHAPE]".into())
 }
+#[derive(Clone, Copy, Debug, Default)]
+pub enum RegisteredView {
+    #[default]
+    Packet,
+    Claims,
+}
+
+impl FieldValue for RegisteredView {
+    fn read(value: &Value) -> Option<Self> {
+        match value.as_str()? {
+            "packet" => Some(Self::Packet),
+            "claims" => Some(Self::Claims),
+            _ => None,
+        }
+    }
+}
+
 impl FieldValue for String {
     fn read(value: &Value) -> Option<Self> {
         value.as_str().map(str::to_owned)

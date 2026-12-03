@@ -1,0 +1,85 @@
+language "EAL/4"
+
+environment replay {
+  require true
+}
+tool handover_policy {
+  version "1"
+}
+tool lookup_journal {
+  version "1"
+}
+evidence policy {
+  tool handover_policy
+  kind policy
+  environment replay
+  max_age 86400
+  input {}
+  require dossier > ""
+  require scope.mode == "all" or scope.mode == "blocks"
+  require scope.trace > "" and scope.route > ""
+  require scope.change_s >= 0 and scope.cutoff_s >= scope.change_s
+}
+evidence journal {
+  tool lookup_journal
+  kind observation
+  environment replay
+  max_age 86400
+  input {}
+  require dossier > ""
+  require complete_through_s >= 0
+}
+evidence same_window {
+  kind calculation
+  environment replay
+  max_age 86400
+  input {"policy":null,"journal_id":null,"through":null}
+  bind "/policy" from policy ""
+  bind "/journal_id" from journal "/dossier"
+  bind "/through" from journal "/complete_through_s"
+  derive object("covered", policy.dossier == journal_id and through >= policy.scope.cutoff_s)
+  require covered
+}
+reasoning checked {
+  method "structured/1"
+  rationale "The evidence and premise statuses refer to the declared finite journal and policy."
+}
+claim close_check {
+  environment replay
+  statement "At least one paired lookup qualifies under the admitted policy."
+}
+claim keep_open {
+  environment replay
+  statement "Every supplied pair was assessed and none qualifies through the cutoff."
+}
+claim disposition {
+  environment replay
+  statement "The recorded lookup disposition is determined for this journal. Request and reply observations do not identify a cause of recovery."
+}
+argument accept = [premises close_check] via checked => disposition
+argument defer = [premises keep_open] via checked => disposition
+
+// Instantiate once per retained journal entry. The requested and returned trace,
+// request identity and observed times stay together throughout the comparison.
+pattern classify(row: evidence, policy_source: evidence, env: environment, rule: reasoning, admitted: claim, witness: claim) {
+  evidence comparison {
+    kind calculation
+    environment env
+    max_age 86400
+    input {"row":null,"scope":null}
+    bind "/row" from row ""
+    bind "/scope" from policy_source "/scope"
+    derive object("eligible", row.mode == scope.mode and row.route == scope.route and row.requested_trace == scope.trace and row.request_s > scope.change_s and row.reply_s <= scope.cutoff_s and row.http_status == 200 and equal(row.returned_trace, scope.trace))
+    require true
+  }
+  evidence qualifies {
+    kind calculation
+    environment env
+    max_age 86400
+    input {"result":null}
+    bind "/result" from comparison ""
+    derive result
+    require eligible
+  }
+  argument witness_route = [evidence row, qualifies, premises admitted] via rule => witness
+}

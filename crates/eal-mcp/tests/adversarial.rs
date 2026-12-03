@@ -739,6 +739,21 @@ argument support = [evidence observed] via measured => outcome
             assert!(!result.to_string().contains("private-tool-observation"));
             assert!(!result.to_string().contains("private-operator-context"));
         }
+        let claims = peer
+            .call_tool(params(
+                "eal_assess_known",
+                &json!({"entry_id":"visible","claim":"outcome","view":"claims"}),
+            ))
+            .await
+            .unwrap()
+            .structured_content
+            .unwrap();
+        assert_eq!(claims["schema"], "EAL/registered-claims/1");
+        assert_eq!(claims["claim_result"]["status"], "supported");
+        assert_eq!(claims["claim_result"]["prose_verified"], false);
+        assert_eq!(claims["assessment_complete"], true);
+        assert_eq!(claims["packet_summary_complete"], true);
+        assert!(claims.get("packet").is_none());
         peer.cancel().await.unwrap();
     }
 
@@ -774,6 +789,16 @@ argument support = [evidence observed] via measured => outcome
                 .await
                 .unwrap();
             assert_eq!(rejected.is_error, Some(true), "{budget}");
+        }
+        for invalid in [json!("compact"), json!(null), json!(false)] {
+            let rejected = peer
+                .call_tool(params(
+                    "eal_assess_known",
+                    &json!({"entry_id":"visible","claim":"outcome","view":invalid}),
+                ))
+                .await
+                .unwrap();
+            assert_eq!(rejected.is_error, Some(true));
         }
         assert!(
             fixture
@@ -839,6 +864,23 @@ argument support = [evidence observed] via measured => outcome
             true
         );
         assert_eq!(compact["packet"]["summary_complete"], false);
+        let mut view_request = compact_request.clone();
+        view_request["view"] = json!("claims");
+        let claims = peer
+            .call_tool(params("eal_get_known_packet", &view_request))
+            .await
+            .unwrap()
+            .structured_content
+            .unwrap();
+        for field in ["entry_id", "assessment_id", "assessed_at", "claim"] {
+            assert_eq!(claims[field], retrieved[field]);
+        }
+        assert_eq!(claims["claim_result"]["statement"], "The");
+        assert_eq!(claims["claim_result"]["statement_truncated"], true);
+        assert_eq!(claims["claim_result"]["prose_verified"], false);
+        assert_eq!(claims["packet_summary_complete"], false);
+        assert_eq!(claims["packet_omitted"], compact["packet"]["omitted"]);
+        assert!(!claims.to_string().contains("private-tool-observation"));
         for replacement in [json!({"entry_id":"hidden"}), json!({"claim":"other"})] {
             let mut denied = request.clone();
             for (key, value) in replacement.as_object().unwrap() {

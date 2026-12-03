@@ -10,9 +10,10 @@ use std::{
     path::{Path, PathBuf},
 };
 use views::{generated_views, put};
-const CONSUMER_REVISION: &str = "6c8c5c2e052f3d27c0382f6de37eee1e96d0a69d";
-const CONSUMER_BLOB: &str = "f49b95a894e8c3cb6634d1dafeb8ca6de9b4128a";
-const CONSUMER_SCHEMA_BLOB: &str = "e04b18e1cac3a33a532d152cdba52b038e655540";
+const CONSUMER_REVISION: &str = "7d3d5d7ac6ada525491ddb9295fb2765be0079b8";
+const CONSUMER_BLOB: &str = "119cb107057afebc131548a14e674cecdf5b6027";
+const CONSUMER_SCHEMA_BLOB: &str = "6c55b0fb7d62ad2edba11d353f55a69e45b104f1";
+const CONSUMER_JSON_DETAILS_BLOB: &str = "11852c95760e3236076a46a5a713651c5d34bf83";
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
 const MAX_ARGUMENTS: u64 = 4096;
@@ -59,7 +60,7 @@ pub fn run(args: &[String]) -> Result<Value> {
     let options = Options::parse(args)?;
     // File admission precedes executable discovery and process side effects.
     let cached_views = options.views.as_ref().map(|path| load(path)).transpose()?;
-    let importer = checked_consumer(&options.consumer)?;
+    let (importer, json_details) = checked_consumer(&options.consumer)?;
     let root = options
         .root
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
@@ -110,6 +111,11 @@ pub fn run(args: &[String]) -> Result<Value> {
     put(&temporary.0, "consumer.ts", &Value::String(importer))?;
     put(
         &temporary.0,
+        "json-details.ts",
+        &Value::String(json_details),
+    )?;
+    put(
+        &temporary.0,
         "check.mjs",
         &Value::String(IMPORT_RUNNER.into()),
     )?;
@@ -142,6 +148,7 @@ pub fn run(args: &[String]) -> Result<Value> {
         .ok_or("Consumer summary must be an object")?;
     object.extend(json!({
         "consumer_revision":CONSUMER_REVISION,"consumer_git_blob":CONSUMER_BLOB,"consumer_schema_git_blob":CONSUMER_SCHEMA_BLOB,
+        "consumer_json_details_git_blob":CONSUMER_JSON_DETAILS_BLOB,
         "explicit_views":explicit.len(),"compiled_views":compiled.len(),
         "published_schema":"native JSON Schema 2020-12: passed","consumer_import":"full parseAspicView with Ajv: passed","consumer_policy":"passed",
         "node":version,"provided_binary_sha256":format!("{:x}",Sha256::digest(read_bytes(&binary,1024*1024*1024)?)),

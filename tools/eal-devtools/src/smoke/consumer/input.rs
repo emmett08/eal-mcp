@@ -1,5 +1,8 @@
 //! Admit bounded files, exact consumer identity and operator command options.
-use super::{CONSUMER_BLOB, CONSUMER_SCHEMA_BLOB, MAX_BYTES, MAX_INPUT_BYTES, Result};
+use super::{
+    CONSUMER_BLOB, CONSUMER_JSON_DETAILS_BLOB, CONSUMER_SCHEMA_BLOB, MAX_BYTES, MAX_INPUT_BYTES,
+    Result,
+};
 use serde_json::Value;
 use sha1::Sha1;
 use sha2::Digest;
@@ -114,15 +117,19 @@ pub(super) fn git_blob(bytes: &[u8]) -> String {
     digest.update(bytes);
     format!("{:x}", digest.finalize())
 }
-pub(super) fn checked_consumer(path: &Path) -> Result<String> {
+fn read_pinned(path: &Path, name: &str, expected: &str) -> Result<String> {
     let content = read_bytes(path, MAX_BYTES)?;
     let blob = git_blob(&content);
-    if blob != CONSUMER_BLOB {
+    if blob != expected {
         return Err(format!(
-            "Expected pinned consumer blob {CONSUMER_BLOB}, found {blob}"
+            "Expected pinned {name} blob {expected}, found {blob}"
         ));
     }
-    let source = String::from_utf8(content).map_err(|e| e.to_string())?;
+    String::from_utf8(content).map_err(|e| e.to_string())
+}
+
+pub(super) fn checked_consumer(path: &Path) -> Result<(String, String)> {
+    let source = read_pinned(path, "consumer", CONSUMER_BLOB)?;
     let root = path
         .canonicalize()
         .map_err(|e| e.to_string())?
@@ -131,18 +138,17 @@ pub(super) fn checked_consumer(path: &Path) -> Result<String> {
         .ok_or("Consumer must be src/domain/aspic.ts within its checkout")?
         .to_owned();
     let schema = root.join("schema/aspic-view.schema.json");
-    let schema_bytes = read_bytes(&schema, MAX_BYTES)?;
-    let schema_blob = git_blob(&schema_bytes);
-    if schema_blob != CONSUMER_SCHEMA_BLOB {
-        return Err(format!(
-            "Expected pinned consumer schema blob {CONSUMER_SCHEMA_BLOB}, found {schema_blob}"
-        ));
-    }
+    read_pinned(&schema, "consumer schema", CONSUMER_SCHEMA_BLOB)?;
+    let json_details = read_pinned(
+        &root.join("src/domain/json-details.ts"),
+        "consumer JSON details",
+        CONSUMER_JSON_DETAILS_BLOB,
+    )?;
     let ajv = root.join("node_modules/ajv/dist/2020.js");
     if !ajv.is_file() {
         return Err("Consumer Ajv dependency is unavailable; run npm ci in its checkout".into());
     }
-    relocated_importer(&source, &ajv, &schema)
+    Ok((relocated_importer(&source, &ajv, &schema)?, json_details))
 }
 
 /// Node strips TypeScript but requires explicit JSON import attributes. Relocate
@@ -162,6 +168,10 @@ fn relocated_importer(source: &str, ajv: &Path, schema: &Path) -> Result<String>
                 "import schema from {} with {{ type: 'json' }}",
                 serde_json::to_string(schema).map_err(|e| e.to_string())?
             ),
+        ),
+        (
+            "import { jsonDetailsIssue } from './json-details'",
+            "import { jsonDetailsIssue } from './json-details.ts'".into(),
         ),
     ];
     let mut relocated = source.to_owned();

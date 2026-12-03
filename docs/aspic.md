@@ -178,8 +178,8 @@ cargo run --locked -p eal-devtools --bin eal-smoke -- consumer \
   --node /absolute/node
 ```
 
-The check verifies the pinned consumer module and adjacent schema Git blobs,
-then calls the complete `parseAspicView` importer with its actual Ajv dependency.
+The check verifies the Git blobs of the importer, its JSON details validator and
+the downstream schema, then calls `parseAspicView` with its actual Ajv dependency.
 Only the module's import declarations are relocated for Node; its function bodies
 remain unchanged. Native scenarios exercise every supported semantics, query
 mode and preference policy, including unresolved predicates and unavailable
@@ -291,9 +291,10 @@ boundary. The consumer command above checks authored native cases through the
 full schema, policy and graph import boundary, including ten rejection controls.
 Node 24 or later executes the importer through the bounded supervisor.
 
-That check pins consumer Git blob `f49b95a894e8c3cb6634d1dafeb8ca6de9b4128a` and
-schema Git blob `e04b18e1cac3a33a532d152cdba52b038e655540` at
-revision `6c8c5c2e052f3d27c0382f6de37eee1e96d0a69d`. A downstream validator change
+At consumer revision `7d3d5d7ac6ada525491ddb9295fb2765be0079b8`, the check
+pins importer blob `119cb107057afebc131548a14e674cecdf5b6027`, schema blob
+`6c55b0fb7d62ad2edba11d353f55a69e45b104f1` and the JSON details validator
+blob `11852c95760e3236076a46a5a713651c5d34bf83`. A downstream validator change
 requires an explicit identity update and renewed acceptance. The following
 frontend commands describe that selected companion integration.
 

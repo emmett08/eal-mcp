@@ -68,11 +68,19 @@ and sets `prose_verified=false`. A missing statement is an explicit omission.
 Dropped counts, routes and diagnostics appear in `omitted` and make
 `summary_complete=false`.
 
-If detailed projection exceeds the byte allowance, a navigation packet retains
-claim statuses and the explanation link, drops statements and records
-`details: "packet_byte_limit"`. If even that packet exceeds the allowance,
-construction fails. Consumers can therefore distinguish a smaller successful
-view from an absent result.
+When the detailed packet exceeds the allowance, the builder reserves every
+selected claim's status, assessment qualifications, stored identities and
+explanation link. It uses the remaining bytes for selected statements with
+their verification, typed qualifications and challenge identifiers, followed by whole sections for
+objections, assumptions, premise claims, arguments and evidence, then additional
+selected-claim references. A section that exceeds the remaining space is omitted.
+The omission count for that section is included when it fits.
+The packet reports `summary_complete=false` and `omitted.details="packet_byte_limit"`.
+Request a larger projection of the same assessment for the missing details.
+Two partial tiers can contain different groups because the higher allowance
+can admit a higher-priority group. Check the fields required for the decision
+at each tier. If even the reserved fields exceed the allowance, request fewer
+claims.
 
 ## Retrieve a registered result again
 
@@ -125,6 +133,39 @@ Embedded consumers use `ReasoningService::packet_with_limits`,
 must enforce its entry allowlist. The host also decides when to discard or
 restore conversation context.
 
+## Request claim results for a model
+
+On `eal_assess_known` and `eal_get_known_packet`, use `"view":"claims"` when the
+question depends on the assessed claim and its premises. Both tools return the
+same `EAL/registered-claims/1` shape. Forward the MCP `structuredContent` once.
+For example, a host that needs the historical scope can retrieve it before
+asking the model to decide a current case.
+
+```json
+{"entry_id":"demo","assessment_id":"ASSESSMENT_ID_FROM_RESPONSE","claim":"works","view":"claims","packet_limits":{"max_bytes":4096}}
+```
+
+`claim_result` and `premise_claims` carry the retained statements, their statuses
+and prose qualifications. A supported claim with `prose_verified:false` still
+has an unchecked correspondence between the authored statement and the formal
+claim. An unsupported claim alone cannot establish its opposite.
+`assessment_complete` describes the computation. `packet_summary_complete` and
+`packet_omitted` describe the underlying bounded packet. A partial packet can
+contain every statement a particular question needs. Inspect the relevant IDs,
+statements and truncation flags before relying on them.
+
+Use the returned `entry_id`, `assessment_id` and `claim` with the default
+`"view":"packet"` for argument routes, method outputs, observation times or
+evidence about why a predicate failed. Both views use the same allowlisted
+historical result. A host can request a larger packet if details were omitted.
+
+When a decision depends on observations made after the stored assessment, a
+host can assess the new observations against an executable policy. The
+[lookup handover example](../examples/executable/lookup-handover/) checks the
+paired requests and replies for a declared time window. The
+[model comparisons](../experiments/registered-packet-delivery/) quantify the
+difference between historical retrieval and evaluating the current rows.
+
 ## Prepare model input from the retained result
 
 `ModelContextBuilder` accepts a registered assessment with a checked packet.
@@ -139,7 +180,11 @@ An optional collection must match the assessment's collection ID, source and
 canonical context fingerprint. Every projected observation must have the assessed
 evidence's run ID. Age uses original `collected_at`, including reused observations.
 Successful records retain observation time, age and freshness. Failed acquisition
-retains its attempt time and `no_observation`. Invalid timestamps remain explicit.
+retains its attempt time and `no_observation`. If an unavailable parent stopped
+evaluation before the child record was examined, the packet retains
+`dependency_unavailable` and leaves out that record's identifier and time.
+A referenced observation must still match the assessment. Invalid timestamps
+remain explicit.
 
 The builder assigns evidence requirements according to their retained meaning:
 

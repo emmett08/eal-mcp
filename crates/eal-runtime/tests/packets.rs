@@ -84,6 +84,168 @@ fn extension_outputs_require_installed_contract_and_dynamic_maps_stay_private() 
 }
 
 #[test]
+fn byte_limited_handover_retains_scoped_statements_and_their_qualifications() {
+    let mut assessment = assessment();
+    let statements = [
+        "The first pressure reading exceeded the specified range.",
+        "The valve replacement took effect after that reading.",
+        "Recheck the original gauge after it has stabilised.",
+        "A reading from the bypass gauge cannot establish recovery.",
+        "The historical claim applies only to the first reading.",
+    ];
+    let mut premises = Vec::new();
+    for (i, statement) in statements.iter().enumerate() {
+        let premise = format!("pressure_history.fact_{i}");
+        let route = format!("pressure_history.measurement_route_{i}");
+        let evidence = format!("pressure_history.gauge_observation_{i}");
+        assessment["claims"][&premise] = json!({"status":"supported","statement":statement});
+        assessment["arguments"][route] = json!({
+            "status":"supported", "conclusion":premise,
+            "reasoning_result":{"status":"supported","method":"structured/1",
+                "details":{"authored":true,"mechanically_proved":false}},
+            "dependencies":{"evidence":[evidence]}
+        });
+        assessment["evidence"][evidence] = json!({"status":"unavailable",
+            "availability_issues":["predicate_not_met","stale_observation"],
+            "run_id":format!("retained-reading-for-station-{i}"),"private":"PRIVATE_SAMPLE"});
+        premises.push(premise);
+    }
+    assessment["arguments"]["experiment"]["dependencies"]["premises"] = json!(premises);
+    assessment["claims"]["pressure"]["objections"] = json!(["gauge_drift"]);
+    assessment["claims"]["pressure"]["undecided_objections"] = json!(["sample_timing"]);
+    for (id, status) in [("gauge_drift", "active"), ("sample_timing", "undecided")] {
+        assessment["objections"][id] =
+            json!({"status":status,"target_kind":"claim","target":"pressure"});
+    }
+
+    let retrieve = |max_bytes| {
+        AssessmentPacketBuilder::new(
+            PacketLimits {
+                max_bytes,
+                max_availability_issues: 1,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap()
+        .build(&assessment, Some(&["pressure".into()]), None)
+        .unwrap()
+    };
+
+    let full = retrieve(16_384);
+    assert!(serde_json::to_vec(&full).unwrap().len() > 4096);
+    let compact = retrieve(4096);
+    assert!(serde_json::to_vec(&compact).unwrap().len() <= 4096);
+    assert_eq!(compact["assessment_id"], full["assessment_id"]);
+    assert_eq!(compact["full_explanation"], full["full_explanation"]);
+    assert_eq!(compact["summary_complete"], false);
+    assert_eq!(compact["omitted"]["details"], "packet_byte_limit");
+    assert_eq!(compact["omitted"]["availability_issues"], 5);
+    assert_eq!(
+        compact["claims"]["pressure"]["active_objections"],
+        json!(["gauge_drift"])
+    );
+    assert_eq!(
+        compact["claims"]["pressure"]["undecided_objections"],
+        json!(["sample_timing"])
+    );
+    assert!(
+        compact["claims"]["pressure"]
+            .get("observation_ids")
+            .is_none()
+    );
+    for key in [
+        "objections",
+        "assumptions",
+        "premise_claims",
+        "arguments",
+        "evidence",
+    ] {
+        if compact.get(key).is_none() && !full[key].as_object().unwrap().is_empty() {
+            assert_eq!(
+                compact["omitted"][key],
+                full[key].as_object().unwrap().len()
+            );
+        }
+    }
+    assert_eq!(compact["claims"]["pressure"]["status"], "contested");
+    assert_eq!(
+        compact["claims"]["pressure"]["statement"],
+        assessment["claims"]["pressure"]["statement"]
+    );
+    assert_eq!(compact["claims"]["pressure"]["prose_verified"], false);
+    assert_eq!(compact["premise_claims"], full["premise_claims"]);
+    for (id, expected) in premises.iter().zip(statements) {
+        assert_eq!(compact["premise_claims"][id]["statement"], expected);
+        assert_eq!(compact["premise_claims"][id]["prose_verified"], false);
+    }
+    assert!(!compact.to_string().contains("PRIVATE_SAMPLE"));
+    assert_eq!(retrieve(4096), compact);
+}
+
+#[test]
+fn byte_limit_counts_wire_numbers_and_keeps_selected_status_when_meaning_will_not_fit() {
+    let mut assessment = assessment();
+    let long_number: Value = serde_json::from_str(&format!("1.{}", "0".repeat(4200))).unwrap();
+    assessment["claims"]["pressure"]["proposition"] = json!({"result":{"expected":long_number}});
+    let limits = PacketLimits {
+        max_bytes: 4096,
+        ..Default::default()
+    };
+    let packet = AssessmentPacketBuilder::new(limits, None)
+        .unwrap()
+        .build(&assessment, None, None)
+        .unwrap();
+    assert!(serde_json::to_vec(&packet).unwrap().len() <= 4096);
+    assert_eq!(packet["claims"]["pressure"]["status"], "contested");
+    assert_eq!(packet["claims"]["pressure"]["prose_verified"], false);
+    assert_eq!(packet["omitted"]["details"], "packet_byte_limit");
+    assert_eq!(packet["summary_complete"], false);
+}
+
+#[test]
+fn byte_limit_does_not_report_a_partial_omission_count_as_the_total() {
+    let mut assessment = assessment();
+    assessment["claims"]["pressure"]["statement"] = json!("x".repeat(3800));
+    let names: Vec<_> = (0..10).map(|i| format!("reading_{i}")).collect();
+    for name in &names {
+        assessment["evidence"][name] = json!({"status":"available","availability_issues":[]});
+    }
+    assessment["arguments"]["experiment"]["dependencies"]["evidence"] = json!(names);
+    let packet = |max_bytes| {
+        AssessmentPacketBuilder::new(
+            PacketLimits {
+                max_bytes,
+                max_evidence: 1,
+                max_statement_bytes: 4096,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap()
+        .build(&assessment, None, None)
+        .unwrap()
+    };
+    let mut boundary = packet(65_536);
+    assert_eq!(boundary["omitted"]["evidence"], 9);
+    assert_eq!(boundary["evidence"].as_object().unwrap().len(), 1);
+    boundary.as_object_mut().unwrap().remove("evidence");
+    boundary["omitted"]["details"] = json!("packet_byte_limit");
+    boundary["claims"]["pressure"] = json!({
+        "status":"contested", "statement":assessment["claims"]["pressure"]["statement"], "prose_verified":false
+    });
+    // The one-digit counter fits exactly. Omitting the tenth row needs one more byte.
+    let limit = serde_json::to_vec(&boundary).unwrap().len();
+    let compact = packet(limit);
+    assert!(compact.get("evidence").is_none());
+    assert!(compact["omitted"].get("evidence").is_none());
+    assert_eq!(compact["omitted"]["details"], "packet_byte_limit");
+    assert_eq!(compact["summary_complete"], false);
+    assert!(serde_json::to_vec(&compact).unwrap().len() <= limit);
+    assert_eq!(packet(limit + 1)["omitted"]["evidence"], 10);
+}
+
+#[test]
 fn truncated_availability_qualifications_cannot_establish_a_definite_negative() {
     use eal_runtime::model_context::ModelContextBuilder;
     let mut assessment = assessment();

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeSet, VecDeque};
 
+mod budget;
 mod graph;
 mod projection;
 pub(crate) mod shape;
@@ -449,34 +450,7 @@ impl AssessmentPacketBuilder {
         }
         packet["summary_complete"] = json!(omitted.is_empty());
         packet["omitted"] = Value::Object(omitted);
-        if shape::size(&packet)? > self.limits.max_bytes {
-            let claims = packet["claims"].as_object().expect("constructed map").iter().map(|(name, item)| (name.clone(), if complete { json!({"status": item["status"], "statement": null, "prose_verified": false}) } else { json!({"status": item["status"], "statement": null, "prose_verified": false, "assessment_complete": false}) })).collect();
-            let mut fallback = Map::new();
-            for key in [
-                "schema",
-                "assessment_id",
-                "collection_id",
-                "source_digest",
-                "context_fingerprint",
-                "method_registry_fingerprint",
-                "full_explanation",
-            ] {
-                fallback.insert(key.into(), packet[key].take());
-            }
-            if !complete {
-                fallback.insert("complete".into(), json!(false));
-            }
-            fallback.insert("claims".into(), Value::Object(claims));
-            fallback.insert("summary_complete".into(), json!(false));
-            fallback.insert("omitted".into(), json!({"details": "packet_byte_limit"}));
-            packet = Value::Object(fallback);
-            if shape::size(&packet)? > self.limits.max_bytes {
-                return Err(
-                    "Requested claims exceed the packet byte limit; request fewer claims".into(),
-                );
-            }
-        }
-        Ok(packet)
+        budget::fit(packet, self.limits.max_bytes)
     }
 
     fn claim_meaning(

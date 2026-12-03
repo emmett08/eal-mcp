@@ -1,6 +1,7 @@
 //! Immutable operation catalogue shared by SDK dispatch and the text host.
 use eal_runtime::{
     catalogue::{FindOptions, WorkspaceKnowledgeCatalogue},
+    model_context::ModelContextBuilder,
     registered_assessment::{RegisteredAssessmentHost, RegisteredAssessmentOptions},
     service::{FormalOptions, ReasoningService},
 };
@@ -203,7 +204,8 @@ impl Operations {
                         ..Default::default()
                     },
                     lease.ok_or("Missing acquisition lease")?,
-                ),
+                )
+                .and_then(|result| request.view.unwrap_or_default().render(result)),
             OperationRequest::GetKnownPacket(request) => self
                 .host
                 .as_ref()
@@ -213,7 +215,8 @@ impl Operations {
                     &request.assessment_id,
                     &request.claim,
                     request.packet_limits.unwrap_or_default().resolve()?,
-                ),
+                )
+                .and_then(|result| request.view.unwrap_or_default().render(result)),
         }
     }
     fn require_selected(&self, identifier: &str) -> Result<(), String> {
@@ -224,6 +227,52 @@ impl Operations {
             .ok_or_else(|| "Registered source is not exposed by this server".into())
     }
 }
+impl RegisteredView {
+    fn render(self, registered: Value) -> Result<Value, String> {
+        match self {
+            Self::Packet => Ok(registered),
+            Self::Claims => {
+                let context = ModelContextBuilder::new().build(&registered)?;
+                let id = registered["claim"]
+                    .as_str()
+                    .ok_or("Missing registered claim")?;
+                let mut claim = context["claims"]
+                    .get(id)
+                    .and_then(Value::as_object)
+                    .ok_or("Missing selected claim in registered packet")?
+                    .clone();
+                // A claims view carries claim meaning and qualifications. Evidence and
+                // argument routes can be retrieved with the same registered identity.
+                for key in [
+                    "evidence_ids",
+                    "supporting_arguments",
+                    "contested_arguments",
+                    "related_arguments",
+                ] {
+                    claim.remove(key);
+                }
+                for key in ["active_objections", "undecided_objections"] {
+                    if claim
+                        .get(key)
+                        .and_then(Value::as_array)
+                        .is_some_and(Vec::is_empty)
+                    {
+                        claim.remove(key);
+                    }
+                }
+                Ok(json!({
+                    "schema":"EAL/registered-claims/1",
+                    "entry_id":registered["entry_id"], "assessment_id":context["assessment_id"],
+                    "assessed_at":context["assessed_at"], "claim":id, "claim_result":claim,
+                    "premise_claims":context["premise_claims"],
+                    "assessment_complete": context["complete"] != false,
+                    "packet_summary_complete":context["summary_complete"], "packet_omitted":context["omitted"]
+                }))
+            }
+        }
+    }
+}
+
 fn source_summary(entry: &Value) -> Value {
     let mut result = serde_json::Map::new();
     for key in [

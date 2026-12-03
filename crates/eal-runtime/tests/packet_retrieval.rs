@@ -7,7 +7,7 @@ use eal_core::{
 use eal_runtime::{
     catalogue::RegisterOptions,
     knowledge::EALKnowledgeBase,
-    packets::PacketLimits,
+    packets::{AssessmentPacketBuilder, PacketLimits},
     process::Supervisor,
     registered_assessment::RegisteredAssessmentOptions,
     scheduler::CollectionScheduler,
@@ -332,6 +332,113 @@ fn historical_retrieval_survives_invalid_source_edits_without_acquisition_or_new
         knowledge.catalogue.revisions("demo", 100).unwrap(),
         revisions
     );
+}
+
+#[test]
+fn blocked_derivations_never_acquire_an_unassessed_childs_identity_or_timestamp() {
+    let source = SOURCE.replace(
+        "argument observation = [evidence reading]",
+        r#"evidence derived {
+ kind calculation
+ environment lab
+ max_age 5
+ input {"parent":null}
+ bind "/parent" from reading "/ok"
+ derive object("result", parent)
+ require result
+}
+argument observation = [evidence reading, derived]"#,
+    );
+    for missing in [false, true] {
+        let workspace = Workspace::new(&source);
+        if missing {
+            std::fs::remove_file(workspace.0.join("observation.json")).unwrap();
+        }
+        let knowledge = workspace.knowledge(default_registry().clone());
+        let assessment = knowledge
+            .assess(
+                "demo",
+                "works",
+                RegisteredAssessmentOptions {
+                    now: Some("2040-01-01T00:00:07Z"),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let packet = &assessment["packet"];
+        let child = &packet["evidence"]["derived"];
+        assert_eq!(child["status"], "unavailable");
+        assert_eq!(
+            child["availability_issues"],
+            json!(["dependency_unavailable"])
+        );
+        assert_eq!(child["age_status"], "unknown");
+        assert!(child["observation_id"].is_null());
+        for field in ["attempted_at", "observed_at", "age_seconds"] {
+            assert!(child.get(field).is_none(), "{field}");
+        }
+        let parent = &packet["evidence"]["reading"];
+        if missing {
+            assert!(parent["attempted_at"].is_string());
+        } else {
+            assert_eq!(parent["age_status"], "stale");
+            assert_eq!(parent["observed_at"], OBSERVED_AT);
+        }
+        assert_eq!(
+            knowledge
+                .host
+                .retrieve_packet("demo", id(&assessment), "works", PacketLimits::default())
+                .unwrap()["packet"],
+            *packet
+        );
+
+        // The same collection cannot provide time for a different referenced record.
+        let store = knowledge.service.store();
+        let mut stored = store.get(id(&assessment), Some("assessment")).unwrap();
+        stored["assessment_id"] = json!(id(&assessment));
+        let cid = stored["collection_id"].as_str().unwrap();
+        let mut collection = store.get(cid, Some("collection")).unwrap();
+        collection["collection_id"] = json!(cid);
+        assert!(collection["records"]["derived"]["run_id"].is_string());
+        let builder = AssessmentPacketBuilder::default();
+        let claims = vec!["works".to_owned()];
+        stored["evidence"]["reading"]["run_id"] = json!("another-receipt");
+        assert!(
+            builder
+                .build(&stored, Some(&claims), Some(&collection))
+                .unwrap_err()
+                .contains("Observation ID differs")
+        );
+        // A matching opaque identifier may be redacted from the packet while
+        // its linked timestamp remains usable.
+        collection["records"]["reading"]["run_id"] = json!("archive/gauge:17");
+        stored["evidence"]["reading"]["run_id"] = json!("archive/gauge:17");
+        let opaque = builder
+            .build(&stored, Some(&claims), Some(&collection))
+            .unwrap();
+        assert!(opaque["evidence"]["reading"]["observation_id"].is_null());
+        assert_eq!(
+            opaque["evidence"]["reading"]["age_status"],
+            parent["age_status"]
+        );
+        for (status, reference) in [
+            ("available", None),
+            (
+                "unavailable",
+                Some(collection["records"]["derived"]["run_id"].clone()),
+            ),
+        ] {
+            stored["evidence"]["derived"]["status"] = json!(status);
+            if let Some(reference) = reference {
+                stored["evidence"]["derived"]["run_id"] = reference;
+            }
+            assert!(
+                builder
+                    .build(&stored, Some(&claims), Some(&collection))
+                    .is_err()
+            );
+        }
+    }
 }
 
 #[test]

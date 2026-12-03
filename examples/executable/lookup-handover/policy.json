@@ -1,0 +1,20 @@
+{
+  "observed_at": "2026-11-15T09:00:00Z",
+  "context": {},
+  "request": {
+    "tool": "handover_policy",
+    "tool_version": "1",
+    "input": {},
+    "context": {}
+  },
+  "value": {
+    "dossier": "lookup-12",
+    "scope": {
+      "mode": "all",
+      "route": "read",
+      "trace": "B",
+      "change_s": 12,
+      "cutoff_s": 42
+    }
+  }
+}
