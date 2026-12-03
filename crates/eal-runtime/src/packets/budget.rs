@@ -82,12 +82,17 @@ pub(super) fn fit(mut packet: Value, max_bytes: usize) -> Result<Value, String> 
                     .as_object_mut()
                     .expect("projected omissions");
                 let previous = omitted.get(key).and_then(Value::as_u64).unwrap_or(0);
-                restore(
+                if !restore(
                     omitted,
                     key,
                     &json!(previous + count as u64),
                     &mut remaining,
-                )?;
+                )? && let Some(stale) = omitted.remove(key)
+                {
+                    // The old count covers only projection limits. Once the
+                    // whole section is dropped it no longer describes the loss.
+                    remaining += member_size(key, &stale)?;
+                }
             }
         }
     }
@@ -98,8 +103,12 @@ pub(super) fn fit(mut packet: Value, max_bytes: usize) -> Result<Value, String> 
     Ok(packet)
 }
 
-/// Charge only the changed JSON member. All supplied maps are nonempty, and
+/// All supplied maps are nonempty, and
 /// projection keys are ASCII identifiers without JSON escape characters.
+fn member_size(key: &str, value: &Value) -> Result<usize, String> {
+    Ok(key.len() + 4 + size(value)?) // comma, quotes and colon
+}
+
 fn restore(
     map: &mut Map<String, Value>,
     key: &str,
@@ -107,11 +116,9 @@ fn restore(
     remaining: &mut usize,
 ) -> Result<bool, String> {
     let mut allowance = *remaining;
-    let mut needed = size(value)?;
+    let needed = member_size(key, value)?;
     if let Some(old) = map.get(key) {
-        allowance += size(old)?;
-    } else {
-        needed += key.len() + 4; // comma, two quotes and colon
+        allowance += member_size(key, old)?;
     }
     if let Some(left) = allowance.checked_sub(needed) {
         map.insert(key.into(), value.clone());

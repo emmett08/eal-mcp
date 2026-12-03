@@ -204,6 +204,48 @@ fn byte_limit_counts_wire_numbers_and_keeps_selected_status_when_meaning_will_no
 }
 
 #[test]
+fn byte_limit_does_not_report_a_partial_omission_count_as_the_total() {
+    let mut assessment = assessment();
+    assessment["claims"]["pressure"]["statement"] = json!("x".repeat(3800));
+    let names: Vec<_> = (0..10).map(|i| format!("reading_{i}")).collect();
+    for name in &names {
+        assessment["evidence"][name] = json!({"status":"available","availability_issues":[]});
+    }
+    assessment["arguments"]["experiment"]["dependencies"]["evidence"] = json!(names);
+    let packet = |max_bytes| {
+        AssessmentPacketBuilder::new(
+            PacketLimits {
+                max_bytes,
+                max_evidence: 1,
+                max_statement_bytes: 4096,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap()
+        .build(&assessment, None, None)
+        .unwrap()
+    };
+    let mut boundary = packet(65_536);
+    assert_eq!(boundary["omitted"]["evidence"], 9);
+    assert_eq!(boundary["evidence"].as_object().unwrap().len(), 1);
+    boundary.as_object_mut().unwrap().remove("evidence");
+    boundary["omitted"]["details"] = json!("packet_byte_limit");
+    boundary["claims"]["pressure"] = json!({
+        "status":"contested", "statement":assessment["claims"]["pressure"]["statement"], "prose_verified":false
+    });
+    // The one-digit counter fits exactly. Omitting the tenth row needs one more byte.
+    let limit = serde_json::to_vec(&boundary).unwrap().len();
+    let compact = packet(limit);
+    assert!(compact.get("evidence").is_none());
+    assert!(compact["omitted"].get("evidence").is_none());
+    assert_eq!(compact["omitted"]["details"], "packet_byte_limit");
+    assert_eq!(compact["summary_complete"], false);
+    assert!(serde_json::to_vec(&compact).unwrap().len() <= limit);
+    assert_eq!(packet(limit + 1)["omitted"]["evidence"], 10);
+}
+
+#[test]
 fn truncated_availability_qualifications_cannot_establish_a_definite_negative() {
     use eal_runtime::model_context::ModelContextBuilder;
     let mut assessment = assessment();
