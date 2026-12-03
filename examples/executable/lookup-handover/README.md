@@ -16,7 +16,7 @@ eal --workspace "$run" --registry "$run/tools.toml" register case.eal \
 eal --workspace "$run" --registry "$run/tools.toml" assess-known lookup \
   --claim disposition --now 2026-11-15T09:01:00Z > "$run/assessment.json"
 id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["assessment_id"])' "$run/assessment.json")
-printf '{"operation":"get_known_packet","entry_id":"lookup","claim":"disposition","assessment_id":"%s","view":"claims","packet_limits":{"max_bytes":65536}}\n' "$id" |
+printf '{"operation":"get_known_packet","entry_id":"lookup","claim":"disposition","assessment_id":"%s","view":"claims","packet_limits":{"max_bytes":65536,"max_statement_bytes":4096}}\n' "$id" |
   eal-host --workspace "$run" --registry "$run/tools.toml" --exposure registered --known-entry lookup |
   python3 "$example/report.py"
 ```
@@ -29,6 +29,6 @@ The package preparer reads the scope and row IDs to emit bindings for a finite j
 
 An attempt qualifies when its request mode, route and trace match the scope, its issue time is strictly after the change, and its own HTTP 200 reply returns that trace between issue and the inclusive cutoff. EAL requires complete declared coverage through the cutoff and admissible records for every listed pair before it returns a disposition and the full list of qualifying attempts. The recorder supplies the coverage assertion. The program cannot detect an unrecorded request that the recorder claims to have covered.
 
-A positive witness supports `close_check`. A separately evaluated negative result over the whole journal supports `keep_open`. An unresolved disposition produces `insufficient` and a null qualifying list. For example, a mismatched dossier, mismatched reply ID, inverted request/reply times, stale or insufficient coverage, or unreadable evidence prevents a resolved result. Incorrectly typed or missing policy/row fields fail package preparation. An expressly recorded null returned trace is admissible and cannot qualify.
+A positive witness supports `close_check`. A separately evaluated negative result over the whole journal supports `keep_open`. An unresolved disposition in a successfully returned assessment produces `insufficient` and a null qualifying list. A failed acquisition or packet operation can instead return an error without a report. For example, a mismatched dossier, mismatched reply ID, inverted request/reply times, stale or insufficient coverage, or unreadable evidence prevents a resolved result. The preparer rejects missing or incorrectly typed scope and attempt fields and bounds the rendered scope at 4,096 bytes. Native checks require the dossier and cutoff coverage. An expressly recorded null returned trace is admissible and cannot qualify.
 
 The compact report copies the admitted scope from its claim, whose JSON text is checked against the acquired policy. It selects supported disposition and attempt IDs from the registered claims view. It requires all claim qualifications and permits omissions limited to observation references. The full registered packet remains retrievable by assessment ID. The prose correspondence remains authored.

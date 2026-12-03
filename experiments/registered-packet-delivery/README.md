@@ -2,9 +2,10 @@
 
 These experiments compare the released registered MCP packet at `b91d3c0` with
 the packet refactor at `a684903`. Replaying all 96 measured native
-retrievals after the omission-count correction at `5a91b28` reproduced the
+retrievals after the final packet fixes at `5062211` reproduced the
 retained responses byte for byte. The published handover example also
-reproduces the eight measured EAL sources and their model-facing reports. They measure two different operations. In
+reproduces the eight measured EAL sources and their model-facing reports
+after formatting and validation edits to its Python helpers. They measure two different operations. In
 handover, a receiver reads an earlier assessment and decides whether new
 observations meet its policy. In the rule and ledger studies, the runtime
 evaluates the current observations before the receiver sees the claim statuses.
@@ -17,8 +18,10 @@ before each set of provider calls. The dated models were
 one Responses API call. The prose controls received the facts and rules and
 were prompted for JSON. The structured controls received the same facts and
 rules with the provider's strict response schema. MCP receivers used the same
-strict schema. The host prefetched registered evidence through native stdio and
-forwarded its structured content once. This measures a host that requests
+strict schema. The host prefetched registered evidence through native stdio.
+Packet and claims-view arms forwarded the returned structured content once.
+The current-handover example rendered an application-specific report from that
+content. This measures a host that requests
 required evidence. A model deciding whether to call an optional tool is a
 different workflow.
 
@@ -38,7 +41,7 @@ receivers skipped the optional retrieval. Two mini receivers got a 4,096-byte
 projection with none of six historical statements. The next tier carried all
 six. [Original experiment and follow-up](https://github.com/emmett08/FitM/pull/84).
 
-The new trial crossed two historical policies with four held-out tables of
+The new trial crossed two historical policies with four new tables of
 paired requests and replies. The policies used different lookup modes and
 time windows. Each policy made two closures permissible. Full credit required
 the scope and both time bounds, the action, the exact set of qualifying
@@ -147,7 +150,7 @@ the final handover replication and the two follow-up comparisons. Its `exact`
 column is the study-specific full-credit score. The
 [evidence archive](evidence.zip) includes the frozen assignments, inputs,
 native presentations, model answers, per-call usage and replay records. It
-has SHA-256 `998573458c35dc7647b4ee2ef1f773b95b4190c15fe52c72035d7fc2fb6740d2`.
+has SHA-256 `7e7beef9f0560ce2eb5074bd40dc4b3ed1d416abc82ca9eed96487d64d9dbcb5`.
 
 Use `unzip -l evidence.zip` to list the studies. In the three-gate and ledger
 studies, `protocol.json` contains the inputs, rules and expected outcomes. The native

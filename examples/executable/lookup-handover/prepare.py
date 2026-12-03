@@ -25,6 +25,9 @@ def compile_case(policy_record, journal_record):
         raise ValueError(
             "scope requires mode, trace, route and integer change_s/cutoff_s"
         )
+    scope_statement = string(policy)
+    if len(scope_statement.encode("utf-8")) > 4096:
+        raise ValueError("scope statement exceeds the registered projection's 4096-byte limit")
     rows = journal_record["value"]["attempts"]
     if not isinstance(rows, list) or len(rows) > 8:
         raise ValueError("supply a finite journal of up to 8 paired attempts")
@@ -69,7 +72,7 @@ evidence selected_scope {{
 }}
 claim scope_known {{
   environment replay
-  statement {string(string(policy))}
+  statement {string(scope_statement)}
 }}
 argument verify_scope = [evidence policy, journal, same_window, selected_scope] via checked => scope_known
 """,
