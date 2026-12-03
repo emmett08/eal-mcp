@@ -98,11 +98,11 @@ The subsequent manual assessor disposition retains its exact bytes. A reviewer
 command completes the run with null unassessed fields and unchanged acquisition
 accounting.
 
-The consumer check pins both the TypeScript importer and its adjacent schema,
-then calls the complete `parseAspicView` function using the companion checkout's
-Ajv dependency. Run `npm ci` in that checkout first. Node 24 strips TypeScript;
-the check relocates only its two import declarations and adds the JSON import
-attribute required by Node. All importer function bodies remain unchanged.
+The consumer check pins the TypeScript importer, its JSON details validator and
+the downstream schema. It calls `parseAspicView` using the companion checkout's
+Ajv dependency. Run `npm ci` in that checkout first. The harness copies the
+verified validator beside the importer, resolves the three runtime imports and
+adds the JSON import attribute required by Node 24.
 Generated native cases include unresolved predicates and unavailable dependencies.
 Seven forged graphs and three invalid metadata controls must be rejected.
 Rust owns fixture selection, native command execution, independent producer-schema
@@ -127,7 +127,7 @@ External provider identity and model-quality studies retain separate evidence
 requirements.
 
 Smoke file admission runs before executable discovery or process execution.
-Cached view JSON has a 64 MiB allowance; the pinned consumer source and schema
+Cached view JSON has a 64 MiB allowance; the pinned consumer sources and schema
 each have a 4 MiB allowance. These files must be regular and reject leaf aliases. Parent
 aliases resolve to a selected canonical parent. Their loaders share the
 runtime's bounded, non-blocking regular-file reader on POSIX hosts. The tests
