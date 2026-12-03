@@ -1,0 +1,38 @@
+{
+  "observed_at": "2026-11-15T09:00:00Z",
+  "context": {},
+  "request": {
+    "tool": "lookup_journal",
+    "tool_version": "1",
+    "input": {},
+    "context": {}
+  },
+  "value": {
+    "dossier": "lookup-12",
+    "complete_through_s": 50,
+    "attempts": [
+      {
+        "id": "A1",
+        "reply_to": "A1",
+        "route": "read",
+        "mode": "blocks",
+        "requested_trace": "B",
+        "request_s": 17,
+        "reply_s": 21,
+        "http_status": 200,
+        "returned_trace": "B"
+      },
+      {
+        "id": "A2",
+        "reply_to": "A2",
+        "route": "read",
+        "mode": "all",
+        "requested_trace": "B",
+        "request_s": 32,
+        "reply_s": 42,
+        "http_status": 200,
+        "returned_trace": "B"
+      }
+    ]
+  }
+}

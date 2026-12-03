@@ -1,0 +1,9 @@
+[tools.handover_policy]
+kind = "json_file"
+version = "1"
+path = "policy.json"
+
+[tools.lookup_journal]
+kind = "json_file"
+version = "1"
+path = "journal.json"

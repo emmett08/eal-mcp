@@ -77,7 +77,10 @@ selected-claim references. A section that exceeds the remaining space is omitted
 The omission count for that section is included when it fits.
 The packet reports `summary_complete=false` and `omitted.details="packet_byte_limit"`.
 Request a larger projection of the same assessment for the missing details.
-If even the reserved fields exceed the allowance, request fewer claims.
+Two partial tiers can contain different groups because the higher allowance
+can admit a higher-priority group. Check the fields required for the decision
+at each tier. If even the reserved fields exceed the allowance, request fewer
+claims.
 
 ## Retrieve a registered result again
 
@@ -155,6 +158,13 @@ Use the returned `entry_id`, `assessment_id` and `claim` with the default
 `"view":"packet"` for argument routes, method outputs, observation times or
 evidence about why a predicate failed. Both views use the same allowlisted
 historical result. A host can request a larger packet if details were omitted.
+
+When a decision depends on observations made after the stored assessment, a
+host can assess the new observations against an executable policy. The
+[lookup handover example](../examples/executable/lookup-handover/) checks the
+paired requests and replies for a declared time window. The
+[model comparisons](../experiments/registered-packet-delivery/) quantify the
+difference between historical retrieval and evaluating the current rows.
 
 ## Prepare model input from the retained result
 
