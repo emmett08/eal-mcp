@@ -38,6 +38,8 @@ comparison design.
 The [root cause discovery guide](root-cause-discovery.md) follows a retry delay
 from a plausible mechanism to a tested repair. It shows how to detect an
 untested rival even when the current argument has support.
+[Revision advice](revision-advice.md) locates the affected declarations and
+suggests tests for a revised argument.
 
 Use [direct tool manifests](direct-tools.md) to select an existing command, MCP
 operation, HTTP endpoint or retained observation. The manifest fixes access and

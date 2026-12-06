@@ -14,6 +14,8 @@ covers model-assisted authoring and generating missing tool implementations.
 For incident analysis, the [discovery guide](docs/root-cause-discovery.md)
 and [runnable case](examples/executable/root-cause/) show how to test a rival
 explanation, identify missing upstream evidence and assess a repair separately.
+[Revision advice](docs/revision-advice.md) identifies routes that can support a
+claim even when an observation contradicts a required condition.
 
 For local adapter inference, [the optional model host](docs/local-model-host.md)
 loads a verified Qwen model and the original tool-use LoRA weights, then proposes

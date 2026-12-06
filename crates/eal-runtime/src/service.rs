@@ -2,6 +2,7 @@
 mod execution;
 mod preparation;
 mod review;
+mod revisions;
 use crate::{
     acquisition::ToolRegistry, collection::EvidenceRuntime, identity::CollectionIdentityValidator,
     lease::WorkspaceAcquisition, methods::MethodExecutor, process::Supervisor,
@@ -11,6 +12,7 @@ use eal_core::{
     ExecutionLimits, composition, evaluation, methods::MethodRegistry, planning::EvidencePlanner,
     semantic::Program, semantic_format, validation,
 };
+pub use revisions::{DEFAULT_MAX_SUGGESTIONS, MAX_SUGGESTIONS};
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},

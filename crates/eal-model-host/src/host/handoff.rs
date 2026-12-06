@@ -214,7 +214,9 @@ pub(super) fn build(
     let attempts = report["attempts"].as_array().unwrap();
     let mut checks = Vec::new();
     for (i, call) in calls.iter().enumerate() {
-        let outcome = if call["response"]["isError"] == true {
+        let outcome = if call.get("host_error").is_some() {
+            "host_error"
+        } else if call["response"]["isError"] == true {
             "tool_error"
         } else {
             "reply"
@@ -255,7 +257,11 @@ pub(super) fn build(
         out["findings"] = gaps::findings(review);
     }
     out["model_report"] = json!(model);
-    let (blocker, steps) = next(&out, discovery.accepted.is_some());
+    let (blocker, mut steps) = next(&out, discovery.accepted.is_some());
+    if let Some(i) = discovery.advice_call {
+        out["advice_call"] = json!(i);
+        steps.push(format!("Inspect revision advice and its limits in run.calls[{i}]. Test any proposed change against the evidence before relying on it."));
+    }
     out["blocker"] = json!(blocker);
     out["next_steps"] = json!(steps);
     out

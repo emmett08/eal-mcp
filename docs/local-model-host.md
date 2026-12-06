@@ -282,7 +282,8 @@ step or tool call. Read the following fields together.
 | --- | --- |
 | `operator_request`, `required_evidence` | Check the original question and the minimum observations the operator required, even if the first model call failed. |
 | `question`, `claim`, `stop`, `blocker` | Identify the investigation and why it ended. A step limit can interrupt even a covered review before the model requests completion. |
-| `attempted`, `checks` | Follow the tool replies in `run.calls`. Check rejected proposals and uncertain requests in `run.attempts`. |
+| `attempted`, `checks` | Follow the tool replies in `run.calls`. A `host_error` outcome means the host rejected the reply. Check rejected proposals and uncertain requests in `run.attempts`. |
+| `advice_call` | When present, this zero-based index into `run.calls` identifies the latest advice that matched the current assessment and request. A new collection or assessment attempt clears it, even if that attempt fails. |
 | `collection_id`, `collection_origin`, `assessment` | Distinguish a collection supplied at the start (`supplied`) from one obtained during the run (`run`). Check which assessment still applies. |
 | `records`, `acquisition_failures` | Inspect the latest applicable collection returned in this run. A successful call can contain a failed observation. Empty lists alone cannot establish success. |
 | `findings` | Inspect the gaps, dependencies and claim statuses from the matching current review. A null value means no such review is available. |
@@ -354,9 +355,90 @@ EAL_MODEL_NATIVE="$PWD/target/debug/eal-mcp" \
   cargo test --workspace --locked --test native_discovery -- --ignored
 ```
 
+## Ask for advice on revising the argument
+
+Include `eal_suggest_revisions` explicitly in the operator task's `allowed_tools`
+to offer the model [revision advice](revision-advice.md). Adapt the retry task
+above before running it in a fresh workspace.
+
+```sh
+jq '
+  .allowed_tools += ["eal_suggest_revisions"] |
+  .state.necessary_conditions = [["wire_path"]] |
+  .request += " After execution, ask eal_suggest_revisions whether the repair conclusion can hold without a passing incident path check. Then review discovery."
+' .local-model/review-task.json > .local-model/advice-task.json
+```
+
+Use `--task .local-model/advice-task.json` in the run command. Offering the
+operation leaves the model free to skip it. Check the calls to see whether
+it requested advice. An example proposal for this task follows.
+
+```json
+{
+  "tool": "eal_suggest_revisions",
+  "arguments": {
+    "source": {"$state": "source"},
+    "claim": {"$state": "claim"},
+    "assessment_id": {"$state": "assessment_id"},
+    "required_evidence": {"$state": "required_evidence"},
+    "necessary_conditions": {"$state": "necessary_conditions"}
+  }
+}
+```
+
+An inventory entry such as `override` requires an observation. A measured
+negative can satisfy that obligation. Each group in `necessary_conditions`
+lists alternatives. The operator expects at least one test in every group
+to pass before accepting the target claim. Here the operator requires `wire_path` to pass
+before relying on `repair`. The adviser checks this expectation. Adding a
+condition to an advice request leaves both the argument and the host's finish
+rule unchanged. Enforce any indispensable condition separately in the
+argument and in the decision to act.
+
+For advice, copy the task's lists whenever supplied. Omit either list if the
+operator left it out. The model cannot substitute new obligations. The task
+can also fix `max_suggestions` (1–100). Include that field by reference if set.
+Discovery tasks still require an inventory and an assessment from this run.
+Outside discovery mode, both lists are optional and the operator may supply a
+retained assessment ID alongside its exact source and claim. This historical
+lookup leaves the active identifiers unchanged. Check the assessed
+`collection_id` (null when the assessment used no collection). The prompt
+marks oversized IDs as omitted. Its `collection_relation` compares that ID
+with the task state (`same_as_task`, `different_from_task` or
+`no_task_collection`). A matching collection alone cannot establish that
+the context or assessment time applies to a new question.
+
+For assessments made in this run, the host also checks the returned assessment
+identity, claim status and completion flag. Once the host dispatches a new
+collection or assessment, the earlier ID no longer qualifies for advice,
+even if the attempt fails. Obtain another assessment or start a separate
+historical task. Uncertain transport ends the run.
+
+The next prompt receives a bounded sample. `report_omitted_suggestions`
+counts suggestions the service left out. `report_budget_limited` indicates
+that the response size limited the list. `model_omitted_suggestions` counts
+additional suggestions omitted from the prompt. The host checks every
+suggestion before taking the sample. It records `host_error` and withholds
+advice if the reply fails these checks. Another collection or assessment,
+or a lookup that changes the active IDs, removes the old advice from
+subsequent prompts. The call trace retains it for inspection.
+
+Check `unmet_condition_count` even when no route fits the search budget or
+no suggestion fits the prompt. It counts groups without a passing alternative.
+Condition indices start at zero in the report's sorted, deduplicated groups.
+Read `analysis_complete` and `analysis_limit_count`, then inspect all limits
+in `run.calls[].response.structuredContent` before acting.
+
+Advice cannot replace discovery review, select a collection, revise the source
+or authorise a conclusion. A covered review can coexist with a suggestion
+to repair an inference. Check the affected declarations and test any revision
+in a fresh task, including a case that should retain its previous conclusion.
+
 ## Select an observational catalogue scope
 
 The default catalogue follows native discovery and any operator `allowed_tools`.
+The [revision adviser](#ask-for-advice-on-revising-the-argument) is the exception.
+It requires an explicit listing so existing prompts keep their original scope.
 `--evidence-guided` adds an opt-in scope for observational workflows. It hides
 tools whose required retained identifier is absent and offers `eal_reason` only
 when an authoritative collection ID is known. The offered subset changes after

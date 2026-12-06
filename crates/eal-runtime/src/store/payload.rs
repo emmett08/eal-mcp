@@ -40,34 +40,11 @@ pub(super) fn encode(payload: &Value) -> Result<String, String> {
     }
     let mut remaining = limits.json_nodes;
     bounds(payload, 0, &mut remaining)?;
-    struct Counter {
-        remaining: usize,
-    }
-    impl std::io::Write for Counter {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            if bytes.len() > self.remaining {
-                return Err(std::io::Error::other(
-                    "Stored record exceeds the byte budget",
-                ));
-            }
-            self.remaining -= bytes.len();
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    serde_json::to_writer(
-        Counter {
-            remaining: limits.record_bytes,
-        },
+    let compact = crate::record::bounded_json_bytes(
         payload,
-    )
-    .map_err(|e| e.to_string())?;
-    let compact = eal_core::canonical::canonical_json_bytes(payload, &limits)?;
-    if compact.len() > limits.record_bytes {
-        return Err("Stored record exceeds the byte budget".into());
-    }
+        &limits,
+        "Stored record exceeds the byte budget",
+    )?;
     let mut output = Vec::with_capacity(compact.len());
     let mut quoted = false;
     let mut escape = false;

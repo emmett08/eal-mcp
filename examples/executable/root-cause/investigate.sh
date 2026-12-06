@@ -12,6 +12,8 @@ cli() { eal --workspace "$PWD" --registry "$PWD/tools.toml" "$@"; }
 
 action=$1
 shift
+operation=review_discovery
+conditions='[]'
 # Serialise readers and writers. If invalidation fails, leave the lock in place.
 mkdir busy
 case "$action" in
@@ -49,23 +51,36 @@ case "$action" in
     exit
     ;;
   review) claim=$1 ;;
+  advise)
+    if [ "$#" -gt 1 ]; then echo 'Expected advise [necessary_conditions_json]' >&2; exit 2; fi
+    claim=attribution
+    operation=suggest_revisions
+    conditions=${1:-'[["wire_path"]]'}
+    ;;
   accept_repair) claim=repair ;;
-  *) echo "Expected plan, assess, review or accept_repair" >&2; exit 2 ;;
+  *) echo "Expected plan, assess, review, advise or accept_repair" >&2; exit 2 ;;
 esac
 
 if [ "$claim" = repair ]; then checks=$repair_checks; fi
 # Check every exit status. A failed host must never leave usable output in a pipe.
-jq -es --rawfile source case.eal --arg claim "$claim" --argjson required "$checks" '
+jq -es --rawfile source case.eal --arg claim "$claim" --argjson required "$checks" \
+  --arg operation "$operation" --argjson conditions "$conditions" '
   select(length == 1) | .[0] |
-  {operation:"review_discovery", $source, assessment_id:.assessment_id, $claim, required_evidence:$required}
+  {$operation, $source, assessment_id:.assessment_id, $claim, required_evidence:$required} +
+    (if $conditions == [] then {} else {necessary_conditions:$conditions} end)
 ' current.json > busy/request.json
 if ! eal-host --workspace "$PWD" --registry "$PWD/tools.toml" < busy/request.json > busy/response.json; then
   cat busy/response.json >&2
   exit 1
 fi
-jq -es --slurpfile id current.json --arg claim "$claim" --argjson required "$checks" '
+jq -es --slurpfile id current.json --arg claim "$claim" --argjson required "$checks" \
+  --arg operation "$operation" --argjson conditions "$conditions" '
   select(length == 1) | .[0] | select(.is_error == false) | .result |
-  select(.schema == "EAL/discovery-review/1" and .claim == $claim and
+  select(if $operation == "suggest_revisions" then
+    .schema == "EAL/revision-advice/1" and .advisory_only == true and
+    .necessary_conditions == ($conditions | map(unique) | unique)
+  else .schema == "EAL/discovery-review/1" end) |
+  select(.claim == $claim and
     .required_evidence == ($required | sort) and
     (.collection_id | strings | length > 0) and
     .collection_id == $id[0].collection_id and .assessment_id == $id[0].assessment_id and
@@ -74,7 +89,7 @@ jq -es --slurpfile id current.json --arg claim "$claim" --argjson required "$che
     .method_registry_fingerprint == $id[0].method_registry_fingerprint)
 ' busy/response.json > busy/review.json
 
-if [ "$action" = review ]; then
+if [ "$action" != accept_repair ]; then
   cat busy/review.json
 else
   jq -e '

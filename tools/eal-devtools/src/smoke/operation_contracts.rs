@@ -78,6 +78,11 @@ pub(super) fn check(
                 Some("required_evidence"),
             ),
             (
+                "suggest_revisions",
+                json!({"source":SOURCE, "claim":"works", "assessment_id":assessment["assessment_id"], "required_evidence":["reading"], "necessary_conditions":[["reading"]], "max_suggestions":1}),
+                Some("assessment_id"),
+            ),
+            (
                 "explain",
                 json!({"assessment_id":assessment["assessment_id"]}),
                 Some("assessment_id"),
@@ -100,9 +105,9 @@ pub(super) fn check(
     for (name, arguments, required) in cases {
         let mut request = arguments.clone();
         request["operation"] = json!(name);
-        let answer = h.host(&request, &host_args, 0)?;
+        let host_answer = h.host(&request, &host_args, 0)?;
         ensure(
-            answer["is_error"] == false,
+            host_answer["is_error"] == false,
             format!("Text host rejected valid {name}"),
         )?;
         let answer = runtime.block_on(call(client, url, name, &arguments))?;
@@ -111,6 +116,22 @@ pub(super) fn check(
             format!("MCP rejected valid {name}: {answer}"),
         )?;
 
+        if name == "suggest_revisions" {
+            let advice = &answer["structuredContent"];
+            ensure(
+                advice == &host_answer["result"]
+                    && advice["schema"] == "EAL/revision-advice/1"
+                    && advice["advisory_only"] == true
+                    && advice["assessment_id"] == arguments["assessment_id"]
+                    && advice["evidence_coverage"] == "covered"
+                    && advice["necessary_conditions"] == arguments["necessary_conditions"]
+                    && advice["condition_results"]["reading"] == "met"
+                    && advice["suggestions"]
+                        .as_array()
+                        .is_some_and(|items| items.len() <= 1),
+                "Installed revision advice must be read-only and identical across both interfaces",
+            )?;
+        }
         if name == "review_discovery" {
             ensure(
                 answer["structuredContent"]["evidence_coverage"] == "covered",

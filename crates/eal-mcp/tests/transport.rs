@@ -33,6 +33,8 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
+const SYNTHETIC: &str = "language \"EAL/4\"\nenvironment lab {\n require true\n}\nclaim outcome {\n statement \"Synthetic outcome.\"\n environment lab\n}\n";
+
 static SEQUENCE: AtomicUsize = AtomicUsize::new(0);
 struct Workspace(PathBuf);
 impl Workspace {
@@ -63,11 +65,7 @@ impl Workspace {
     }
     fn registered(&self) -> Server {
         let service = self.service();
-        std::fs::write(
-            self.0.join("synthetic.eal"),
-            "language \"EAL/4\"\nenvironment lab {\n require true\n}\nclaim outcome {\n statement \"Synthetic outcome.\"\n environment lab\n}\n",
-        )
-        .unwrap();
+        std::fs::write(self.0.join("synthetic.eal"), SYNTHETIC).unwrap();
         WorkspaceKnowledgeCatalogue::new(Arc::clone(&service))
             .unwrap()
             .register(
@@ -114,10 +112,12 @@ fn call(name: &str, arguments: &Value) -> CallToolRequestParams {
 async fn sdk_byte_stream_roundtrip_preserves_inventory_and_actual_framework_errors() {
     for registered in [false, true] {
         let workspace = Workspace::new();
-        let server = if registered {
-            workspace.registered()
+        let (server, operator_service) = if registered {
+            (workspace.registered(), None)
         } else {
-            Server::new(workspace.service(), ServerOptions::default()).unwrap()
+            let service = workspace.service();
+            let server = Server::new(Arc::clone(&service), ServerOptions::default()).unwrap();
+            (server, Some(service))
         };
         let (client_pipe, server_pipe) = tokio::io::duplex(64 * 1024);
         let (server_reader, server_writer) = tokio::io::split(server_pipe);
@@ -168,7 +168,31 @@ async fn sdk_byte_stream_roundtrip_preserves_inventory_and_actual_framework_erro
                     .contains("EAL_OPERATION_INTEGER")
             );
         }
-        if !registered {
+        if let Some(service) = operator_service {
+            // An advisory read must work even while another caller owns acquisition.
+            let assessment = service.reason(SYNTHETIC, &json!({}), None, None).unwrap();
+            let before = service.store().list(None, 1000).unwrap();
+            let lease = service.acquisition_lease().unwrap();
+            let args = json!({
+                "source": SYNTHETIC,
+                "claim": "outcome",
+                "assessment_id": assessment["assessment_id"]
+            });
+            let reply = client
+                .call_tool(call("eal_suggest_revisions", &args))
+                .await
+                .unwrap();
+            drop(lease);
+            assert_eq!(reply.is_error, Some(false), "{reply:?}");
+            let advice = reply.structured_content.unwrap();
+            assert_eq!(advice["schema"], "EAL/revision-advice/1");
+            assert_eq!(advice["advisory_only"], true);
+            assert_eq!(advice["assessment_id"], assessment["assessment_id"]);
+            assert_eq!(advice["evidence_coverage"], "no_inventory");
+            assert_eq!(advice["necessary_conditions"], json!([]));
+            assert_eq!(advice["required_evidence"], json!([]));
+            assert_eq!(service.store().list(None, 1000).unwrap(), before);
+
             let result = client
                 .call_tool(call(
                     "eal_grounded",

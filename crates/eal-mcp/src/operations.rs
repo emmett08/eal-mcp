@@ -3,7 +3,7 @@ use eal_runtime::{
     catalogue::{FindOptions, WorkspaceKnowledgeCatalogue},
     model_context::ModelContextBuilder,
     registered_assessment::{RegisteredAssessmentHost, RegisteredAssessmentOptions},
-    service::{FormalOptions, ReasoningService},
+    service::{DEFAULT_MAX_SUGGESTIONS, FormalOptions, ReasoningService},
 };
 use rmcp::model::Tool;
 use serde_json::{Value, json};
@@ -145,6 +145,14 @@ impl Operations {
                 &request.claim,
                 &request.assessment_id,
                 &request.required_evidence,
+            ),
+            OperationRequest::SuggestRevisions(request) => self.service.suggest_revisions(
+                &request.source,
+                &request.claim,
+                &request.assessment_id,
+                request.required_evidence.as_deref().unwrap_or_default(),
+                request.necessary_conditions.as_deref().unwrap_or_default(),
+                request.max_suggestions.unwrap_or(DEFAULT_MAX_SUGGESTIONS),
             ),
             OperationRequest::Explain(request) => self
                 .service

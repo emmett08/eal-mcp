@@ -190,3 +190,109 @@ fn unselected_invalid_names_and_import_escapes_fail_before_observation_writes() 
 
 #[path = "common/companion.rs"]
 mod companion;
+
+#[test]
+fn revision_advice_tracks_the_assessed_import_and_pattern_application() {
+    let workspace = Workspace::new();
+    let source = "language \"EAL/4\"\nimport \"sensor.eal\" as sensor\n";
+    let imported = SOURCE.replace(
+        "argument support = [evidence observed] via method => working",
+        "pattern check(c: claim, r: reasoning, e: evidence) = [evidence e] via r => c\napply support = check(c=working, r=method, e=observed)",
+    ) + "evidence independent {\n tool runner\n kind test\n environment lab\n max_age 60\n input {}\n require passed == false\n}\n";
+    workspace.write("sensor.eal", &imported);
+    workspace.write(
+        "tools.toml",
+        "[tools.'sensor.runner']\nkind = 'json_file'\nversion = '1'\npath = 'observation.json'\n",
+    );
+    workspace.write(
+        "observation.json",
+        &json!({"observed_at":NOW,"context":{},
+        "request":{"tool":"sensor.runner","tool_version":"1","input":{},"context":{}},
+        "value":{"passed":true}})
+        .to_string(),
+    );
+    let service = workspace.service();
+    let collection = service.collect(source, &json!({}), None).unwrap();
+    let run = service
+        .reason(
+            source,
+            &json!({}),
+            collection["collection_id"].as_str(),
+            Some(NOW),
+        )
+        .unwrap();
+    let id = run["assessment_id"].as_str().unwrap();
+    let conditions = vec![vec!["sensor.independent".into()]];
+    let advise = || service.suggest_revisions(source, "sensor.working", id, &[], &conditions, 20);
+    let first = advise().unwrap();
+    let item = &first["suggestions"][0];
+    assert_eq!(item["rule"], "required_condition_bypassed", "{first}");
+    assert_eq!(item["target"]["id"], "sensor.support");
+    let location = &item["target"]["location"];
+    assert_eq!(location["file"], "sensor.eal", "{location}");
+    assert_eq!(location["generated"], true);
+    assert_eq!(location["origin"]["application"], "sensor.support");
+    assert_eq!(
+        location["line"],
+        imported
+            .lines()
+            .position(|s| s.starts_with("apply support"))
+            .unwrap()
+            + 1
+    );
+    assert_eq!(first["condition_results"]["sensor.independent"], "not_met");
+    assert_eq!(first["evidence_coverage"], "no_inventory");
+    assert_eq!(first["collection_id"], collection["collection_id"]);
+    assert_eq!(first["assessed_at"], run["assessed_at"]);
+    // An old result is stable if a newer collection appears or its files disappear.
+    service.collect(source, &json!({}), None).unwrap();
+    std::fs::remove_file(workspace.0.join("observation.json")).unwrap();
+    assert_eq!(first, advise().unwrap());
+    workspace.write("sensor.eal", &(imported + "// changed\n"));
+    assert!(advise().is_err());
+}
+
+#[test]
+fn revision_limits_distinguish_truncated_advice_from_incomplete_analysis() {
+    let workspace = Workspace::new();
+    let service = workspace.service();
+    let run = service.reason(SOURCE, &json!({}), None, Some(NOW)).unwrap();
+    let id = run["assessment_id"].as_str().unwrap();
+    let inventory = vec!["working".into(), "missing".into(), "missing".into()];
+    let advise = |max| service.suggest_revisions(SOURCE, "working", id, &inventory, &[], max);
+    let full = advise(100).unwrap();
+    let short = advise(1).unwrap();
+    let items = full["suggestions"].as_array().unwrap();
+    assert!(items.len() > 1);
+    assert_eq!(short["suggestions"], json!([items[0]]));
+    assert_eq!(short["omitted_suggestions"], items.len() - 1);
+    assert_eq!(short["suggestions_complete"], false);
+    assert_eq!(short["analysis_complete"], true);
+    assert_eq!(full["suggestions_complete"], true);
+    assert_eq!(full["collection_id"], Value::Null);
+    assert_eq!(full["required_evidence"], json!(["missing", "working"]));
+    assert_eq!(full["evidence_coverage"], "open");
+    for item in items {
+        if item["rule"] == "undeclared_evidence" {
+            assert!(item["target"]["location"].is_null());
+        }
+    }
+    assert!(advise(0).is_err());
+    assert!(advise(101).is_err());
+    for groups in [
+        vec![vec![]],
+        vec![vec!["working".into()]],
+        vec![vec!["unknown".into()]],
+    ] {
+        assert!(
+            service
+                .suggest_revisions(SOURCE, "working", id, &[], &groups, 20)
+                .is_err()
+        );
+    }
+    assert!(
+        service
+            .review_discovery(SOURCE, "working", id, &[])
+            .is_err()
+    );
+}

@@ -61,12 +61,14 @@ def run(root, binary, *args, request=None):
     return json.loads(result.stdout)
 
 
-def verify(old, current, conditions, outcomes, omitted):
+def verify(old, current, conditions, full_outcomes, omitted):
+    expect(len(full_outcomes), len(conditions), "expected comparisons")
+    outcomes = full_outcomes[:len(full_outcomes) - omitted]
     with TemporaryDirectory() as folder:
         root = Path(folder).resolve()
         context = {"site": "bench"}
-        (root / "case.eal").write_text(SOURCE.replace(
-            "REQUIREMENTS", "\n  ".join("require " + c for c in conditions)))
+        source = SOURCE.replace("REQUIREMENTS", "\n  ".join("require " + c for c in conditions))
+        (root / "case.eal").write_text(source)
         (root / "tools.toml").write_text(
             '[tools.reader]\nkind="json_file"\nversion="1"\npath="observation.json"\n')
         observation = root / "observation.json"
@@ -105,6 +107,29 @@ def verify(old, current, conditions, outcomes, omitted):
         expect(packet["summary_complete"], omitted == 0, "summary completeness")
         print(f"Recovered {outcomes[0]} from the same assessment, {omitted} omitted")
 
+        # Operator advice uses the full retained result, even when the packet
+        # above omits the decisive comparison. The observation is still absent.
+        reply = run(root, current / "eal-host", request={
+            "operation": "suggest_revisions", "source": source, "claim": "works",
+            "assessment_id": saved["assessment_id"], "required_evidence": ["sample"],
+        })
+        expect(reply["is_error"], False, "historical revision advice")
+        advice = reply["result"]
+        for key in ("assessment_id", "assessed_at", "source_digest", "context_fingerprint",
+                    "method_registry_fingerprint"):
+            expect(advice[key], result[key], "advice " + key)
+        expect(advice["collection_id"], original["collection_id"], "advice collection")
+        expect(advice["suggestions_complete"], True, "advice completeness")
+        expected = {
+            "retain_method_result": ("not_met", "first_failed_index"),
+            "resolve_method": ("unresolved", "first_unresolved_index"),
+        }
+        for rule, (outcome, index) in expected.items():
+            actual = [s["observed"][index] for s in advice["suggestions"]
+                      if s["rule"] == rule and s["target"]["id"] == "route"]
+            expect(actual, [full_outcomes.index(outcome)] if outcome in full_outcomes else [], rule)
+        print("Verified revision advice against the full retained comparisons")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -114,4 +139,5 @@ if __name__ == "__main__":
     bins = args.old_bin.resolve(), args.current_bin.resolve()
     verify(*bins, ["lower > 0.8"], ["not_met"], 0)
     verify(*bins, ["lower / (lower - lower) > 0.8"], ["unresolved"], 0)
-    verify(*bins, [f"lower < {i}" for i in range(1, 17)] + ["lower > 0.8"], ["met"] * 16, 1)
+    verify(*bins, [f"lower < {i}" for i in range(1, 17)] + ["lower > 0.8"],
+           ["met"] * 16 + ["not_met"], 1)

@@ -106,7 +106,7 @@ selected claims, registered assessment and revision-bound history. Bounded
 packets preserve statuses, qualifications, omissions and retrieval identities.
 Raw observations remain in operator-accessible durable records.
 
-The MCP service exposes fourteen operator tools or four registered-source tools.
+The MCP service exposes fifteen operator tools or four registered-source tools.
 Registered callers select configured claims under fixed entry context.
 Host, Origin and bearer policy precede HTTP dispatch. Cancellation retains
 blocking-operation ownership until the admitted work completes. The SDK codec

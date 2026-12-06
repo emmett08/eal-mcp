@@ -27,6 +27,10 @@ fn cases() -> Vec<(&'static str, Value)> {
             "review_discovery",
             json!({"source":"source","claim":"outcome","assessment_id":"assessment","required_evidence":["upstream.replay"]}),
         ),
+        (
+            "suggest_revisions",
+            json!({"source":"source","claim":"outcome","assessment_id":"assessment"}),
+        ),
         ("explain", json!({"assessment_id":"assessment"})),
         ("packet", json!({"assessment_id":"assessment"})),
         ("sources", json!({})),
@@ -118,6 +122,59 @@ fn discovery_requires_an_independent_nonempty_evidence_list() {
         assert!(eal_mcp::guard::validate_schema(&args, &operation.schema()).is_err());
     }
 }
+#[test]
+fn advice_accepts_optional_observations_and_nonempty_alternative_groups() {
+    let operation = Operation::SuggestRevisions;
+    assert_eq!(operation.exposure(), Exposure::Operator);
+    assert!(!operation.acquires());
+    let schema = operation.schema();
+    let fields = &schema["properties"];
+    assert_eq!(fields["required_evidence"]["default"], json!([]));
+    assert_eq!(fields["necessary_conditions"]["default"], json!([]));
+    assert_eq!(fields["max_suggestions"]["default"], 20);
+    let mut args = json!({"source":"source","claim":"outcome","assessment_id":"assessment",
+        "required_evidence":["record"], "necessary_conditions":[["direct","alternate"],["applicable"]],
+        "max_suggestions":1});
+    assert_admission(operation.name(), &args, true);
+    eal_mcp::guard::validate_schema(&args, &schema).unwrap();
+    let OperationRequest::SuggestRevisions(request) =
+        OperationRequest::decode(operation.name(), &args).unwrap()
+    else {
+        panic!("wrong handler");
+    };
+    assert_eq!(
+        json!(request.necessary_conditions),
+        args["necessary_conditions"]
+    );
+    args["required_evidence"] = json!([]);
+    args["necessary_conditions"] = json!([]);
+    args["max_suggestions"] = json!(100);
+    assert_admission(operation.name(), &args, true);
+    eal_mcp::guard::validate_schema(&args, &schema).unwrap();
+    for (field, value) in [
+        ("required_evidence", Value::Null),
+        ("required_evidence", json!([" "])),
+        ("required_evidence", json!([["reading"]])),
+        ("necessary_conditions", Value::Null),
+        ("necessary_conditions", json!(["reading"])),
+        ("necessary_conditions", json!([[]])),
+        ("necessary_conditions", json!([["valid"], ["\t"]])),
+        ("necessary_conditions", json!([["valid", null]])),
+        ("max_suggestions", Value::Null),
+        ("max_suggestions", json!(0)),
+        ("max_suggestions", json!(101)),
+        ("max_suggestions", json!(1.5)),
+    ] {
+        let mut invalid = args.clone();
+        invalid[field] = value;
+        assert_admission(operation.name(), &invalid, false);
+        assert!(eal_mcp::guard::validate_schema(&invalid, &schema).is_err());
+    }
+    // The native codec also rejects decimal spelling for an integer-valued number.
+    args["max_suggestions"] = json!(1.0);
+    assert_admission(operation.name(), &args, false);
+}
+
 #[test]
 fn optional_fields_preserve_null_defaults_and_exact_numeric_admission() {
     for (name, field) in [

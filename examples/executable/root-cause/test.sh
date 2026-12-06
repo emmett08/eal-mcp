@@ -2,6 +2,7 @@
 # Exercise the documented operator commands against the installed applications.
 set -eu
 CDPATH='' cd "$(dirname "$0")"
+sh test-revisions.sh
 run=$(mktemp -d)
 trap 'rm -rf "$run"' EXIT
 cp case.eal tools.toml deployment.json specification.json replay.json override.json \
@@ -46,6 +47,7 @@ cp current.json latest.json
 for key in collection_id assessment_id; do
   jq --slurpfile old previous.json --arg key "$key" '.[$key] = $old[0][$key]' latest.json > current.json
   reject case_cli accept_repair
+  reject case_cli advise
 done
 cp latest.json current.json
 case_cli accept_repair
@@ -69,6 +71,7 @@ chmod +x fail/eal fail/eal-host
 (
   PATH="$PWD/fail:$PATH"
   reject case_cli accept_repair
+  reject case_cli advise
   reject case_cli assess --claim repair
   test ! -e current.json
 )

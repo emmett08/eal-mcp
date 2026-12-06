@@ -21,6 +21,7 @@ const OPERATOR: &[&str] = &[
     "eal_reason",
     "eal_compile_aspic",
     "eal_review_discovery",
+    "eal_suggest_revisions",
     "eal_explain",
     "eal_packet",
     "eal_grounded",
