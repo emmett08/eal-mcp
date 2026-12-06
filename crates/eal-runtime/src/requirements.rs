@@ -11,6 +11,16 @@ pub(crate) enum Requirements {
 }
 
 impl Requirements {
+    /// Before comparability was recorded, only a successful comparison
+    /// distinguished a result from a predicate that could not be evaluated.
+    pub(crate) fn method_predicate(predicate: &Value) -> Self {
+        match (predicate["holds"].as_bool(), predicate.get("comparable")) {
+            (Some(true), None | Some(Value::Bool(true))) => Self::Met,
+            (Some(false), Some(Value::Bool(true))) => Self::NotMet,
+            _ => Self::Unresolved,
+        }
+    }
+
     pub(crate) fn classify(entry: &Map<String, Value>, issues_omitted: bool) -> Self {
         let issues = entry.get("availability_issues").and_then(Value::as_array);
         match entry.get("status").and_then(Value::as_str) {

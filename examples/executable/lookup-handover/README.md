@@ -31,4 +31,22 @@ An attempt qualifies when its request mode, route and trace match the scope, its
 
 A positive witness supports `close_check`. A separately evaluated negative result over the whole journal supports `keep_open`. An unresolved disposition in a successfully returned assessment produces `insufficient` and a null qualifying list. A failed acquisition or packet operation can instead return an error without a report. For example, a mismatched dossier, mismatched reply ID, inverted request/reply times, stale or insufficient coverage, or unreadable evidence prevents a resolved result. The preparer rejects missing or incorrectly typed scope and attempt fields and bounds the rendered scope at 4,096 bytes. Native checks require the dossier and cutoff coverage. An expressly recorded null returned trace is admissible and cannot qualify.
 
-The compact report copies the admitted scope from its claim, whose JSON text is checked against the acquired policy. It selects supported disposition and attempt IDs from the registered claims view. It requires all claim qualifications and permits omissions limited to observation references. The full registered packet remains retrievable by assessment ID. The prose correspondence remains authored.
+The report retains the disposition claim's status, grounded label and
+`prose_verified` flag. The example uses authored prose. A supported claim
+still needs a reviewer to check how its wording corresponds to the rule.
+The separate limit on causal attribution applies even when the journal
+leaves the disposition unresolved. The report copies a known scope only
+after EAL has checked it against the acquired policy. It permits omissions
+limited to observation references.
+
+For further detail, request a packet using the same entry, claim and
+assessment identifiers. The host needs to expose the entry, retain the
+assessment and match its source, context and method registry.
+[Registered retrieval](../../../docs/packets.md) preserves the original
+assessment time. Size and traversal limits still apply. Raw observations
+can require separate operator access.
+
+Run `python3 examples/executable/lookup-handover/test_report.py` from the
+repository root to check the reports, including a mismatched reply and a
+journal that ends one second early. For the measured reports and their
+original token counts, see the [archived comparison](../../../experiments/registered-packet-delivery/).

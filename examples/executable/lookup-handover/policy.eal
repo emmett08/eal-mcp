@@ -54,7 +54,7 @@ claim keep_open {
 }
 claim disposition {
   environment replay
-  statement "The recorded lookup disposition is determined for this journal. Request and reply observations do not identify a cause of recovery."
+  statement "The supplied journal supports a decision to close the lookup check or keep it open under the stated policy."
 }
 argument accept = [premises close_check] via checked => disposition
 argument defer = [premises keep_open] via checked => disposition

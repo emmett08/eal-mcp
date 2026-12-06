@@ -1,0 +1,14 @@
+[tools.instrument]
+kind = "json_file"
+version = "1"
+path = "instrument.json"
+
+[tools.calibration]
+kind = "json_file"
+version = "1"
+path = "calibration.json"
+
+[tools.delivery]
+kind = "json_file"
+version = "1"
+path = "delivery.json"

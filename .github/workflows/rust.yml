@@ -59,6 +59,11 @@ jobs:
         run: |
           EAL_MODEL_NATIVE="$PWD/target/debug/eal-mcp" cargo test --workspace --locked --test native_discovery -- --ignored
           PATH="$PWD/target/debug:$PATH" sh examples/executable/root-cause/test.sh
+      - name: Check registered handover and historical decision cutoffs
+        run: |
+          export PATH="$PWD/target/debug:$PATH"
+          python3 examples/executable/lookup-handover/test_report.py
+          python3 examples/executable/decision-cutoff/test_cutoff.py
       - name: Test the Rust workspace
         run: cargo test --workspace --locked
       - name: Build standalone commands, native companions and coordination worker

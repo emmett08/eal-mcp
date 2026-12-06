@@ -1,0 +1,68 @@
+language "EAL/4"
+
+environment review {
+  require true
+}
+tool instrument {
+  version "1"
+}
+tool calibration {
+  version "1"
+}
+tool delivery {
+  version "1"
+}
+
+// Times in the payloads are UTC minutes after 09:00 on 1 January 2020.
+// The team made the decision at minute 60. Calibration endpoints are inclusive.
+context environment review, max_age 3600, kind observation {
+  evidence reading {
+    tool instrument
+    input {}
+    require id == "R1" and clock == "C1"
+    require measured_min >= 0
+  }
+  evidence certificate {
+    tool calibration
+    input {}
+    require clock == "C1" and first_min <= last_min
+  }
+  evidence receipt {
+    tool delivery
+    input {}
+    require reading_id == "R1" and recipient == "duty engineer"
+  }
+  evidence coverage {
+    kind calculation
+    input {"r":null,"c":null}
+    bind "/r" from reading ""
+    bind "/c" from certificate ""
+    derive object("covered", r.clock == c.clock and c.first_min <= r.measured_min and r.measured_min <= c.last_min)
+    require covered
+  }
+  evidence within_window {
+    kind calculation
+    input {"r":null,"d":null}
+    bind "/r" from reading ""
+    bind "/d" from receipt ""
+    derive object("timely", r.id == d.reading_id and r.measured_min <= d.received_min and d.received_min <= 60)
+    require timely
+  }
+
+  reasoning compare {
+    method "structured/1"
+    rationale "The three logs use the same reference times and unique identifiers. The receipt establishes delivery to the named recipient. The certificate covers that clock only during its stated interval."
+  }
+  claim calibrated {
+    statement "The calibration interval includes the instant of reading R1."
+  }
+  claim available {
+    statement "The duty engineer received R1 by the decision cutoff."
+  }
+  claim both {
+    statement "R1 meets the calibration and delivery conditions for this review."
+  }
+  argument time_check = [evidence reading, certificate, coverage] via compare => calibrated
+  argument delivery_check = [evidence reading, receipt, within_window] via compare => available
+  argument joint = [premises calibrated, available] via compare => both
+}

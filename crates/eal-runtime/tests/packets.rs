@@ -390,7 +390,7 @@ fn exhausted_native_assessment_preserves_incomplete_through_packet_context_and_f
     let builder =
         AssessmentPacketBuilder::new(PacketLimits::default(), Some(registry.clone())).unwrap();
     let packet = builder.build(&assessment, None, None).unwrap();
-    assert_eq!(packet["schema"], "EAL/assessment-packet/3");
+    assert_eq!(packet["schema"], "EAL/assessment-packet/4");
     assert_eq!(packet["complete"], false);
     assert_eq!(
         packet["claims"]["bounded_result"]["assessment_complete"],
@@ -460,4 +460,149 @@ fn exhausted_native_assessment_preserves_incomplete_through_packet_context_and_f
         ModelContextBuilder::new().build(&wrap(small)).unwrap()["complete"],
         false
     );
+}
+
+fn model_projection(packet: &Value) -> Result<Value, String> {
+    eal_runtime::model_context::ModelContextBuilder::new().build(&json!({
+        "assessment_id":"stored", "assessed_at":"2026-10-24T12:00:00Z",
+        "claim":"pressure", "status":"contested", "packet":packet
+    }))
+}
+
+#[test]
+fn older_assessments_preserve_order_and_do_not_turn_an_unknown_test_into_a_negative() {
+    let mut input = assessment();
+    input["arguments"]["experiment"]["reasoning_result"]["predicates"] = json!([
+        {"holds":true}, {"holds":false,"reason":"PRIVATE_observation"},
+        {"comparable":false}, {"holds":false,"comparable":true}
+    ]);
+    let packet = AssessmentPacketBuilder::default()
+        .build(&input, None, None)
+        .unwrap();
+    assert_eq!(packet["schema"], "EAL/assessment-packet/4");
+    assert!(!packet.to_string().contains("PRIVATE_observation"));
+    let context = model_projection(&packet).unwrap();
+    assert_eq!(
+        context["arguments"]["experiment"]["method_result"]["require_results"],
+        json!(["met", "unresolved", "unresolved", "not_met"])
+    );
+}
+
+#[test]
+fn method_omission_counts_survive_byte_fitting_and_contradictory_packets_fail_admission() {
+    let mut input = assessment();
+    input["arguments"]["experiment"]["reasoning_result"]["predicates"] =
+        json!(vec![json!({"holds":true,"comparable":true}); 18]);
+    input["claims"]["pressure"]["statement"] = json!("x".repeat(3600));
+    let build = |max_bytes| {
+        AssessmentPacketBuilder::new(
+            PacketLimits {
+                max_bytes,
+                max_statement_bytes: 4096,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap()
+        .build(&input, None, None)
+        .unwrap()
+    };
+    let compact = build(4096);
+    assert!(serde_json::to_vec(&compact).unwrap().len() <= 4096);
+    assert_eq!(compact["omitted"]["details"], "packet_byte_limit");
+    let full = build(65536);
+    for packet in [&compact, &full] {
+        let context = model_projection(packet).unwrap();
+        assert_eq!(context["omitted"]["method_requirements"], 2);
+        assert_eq!(context["summary_complete"], false);
+        assert_eq!(context["complete"], true);
+    }
+    let mut forged = full.clone();
+    forged["summary_complete"] = json!(true);
+    forged["omitted"] = json!({});
+    assert!(model_projection(&forged).is_err());
+    for (pointer, value) in [
+        ("/omitted/method_requirements", json!(1)),
+        (
+            "/arguments/experiment/method_result/require_results/0",
+            json!("arbitrary"),
+        ),
+        (
+            "/arguments/experiment/method_result/require_results",
+            json!(["met"]),
+        ),
+        ("/complete", Value::Null),
+    ] {
+        let mut forged = full.clone();
+        *forged.pointer_mut(pointer).unwrap() = value;
+        assert!(model_projection(&forged).is_err(), "{pointer}");
+    }
+}
+
+#[test]
+fn independent_link_and_output_limits_count_the_loss_at_every_section() {
+    let mut input = assessment();
+    let premises: Vec<_> = (0..17).map(|n| format!("p{n}")).collect();
+    for p in &premises {
+        input["claims"][p] = json!({"status":"supported","statement":"A premise."});
+    }
+    input["arguments"]["experiment"]["dependencies"]["premises"] = json!(premises);
+    input["arguments"]["experiment"]["reasoning_result"]["details"] =
+        json!({"authored":true,"mechanically_proved":false});
+    let attackers: Vec<_> = (0..17).map(|n| format!("objection:reply{n}")).collect();
+    input["objections"]["challenge"] = json!({"status":"defeated","target_kind":"claim","target":"pressure","attackers":attackers,"premises":premises});
+    for n in 0..17 {
+        input["objections"][format!("reply{n}")] =
+            json!({"status":"active","target_kind":"objection","target":"challenge"});
+    }
+    let packet = AssessmentPacketBuilder::new(
+        PacketLimits {
+            max_outputs: 1,
+            max_claims: 32,
+            max_bytes: 65536,
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap()
+    .build(&input, Some(&["pressure".into()]), None)
+    .unwrap();
+    let context = model_projection(&packet).unwrap();
+    assert_eq!(context["summary_complete"], false);
+    assert_eq!(
+        context["omitted"],
+        json!({"argument_premises":1,"objection_premises":1,
+       "objection_attackers":1,"method_outputs":1})
+    );
+    assert_eq!(
+        context["objections"]["challenge"]["attackers"]
+            .as_array()
+            .unwrap()
+            .len(),
+        16
+    );
+}
+
+#[test]
+fn clipping_claim_references_counts_links_separately_from_whole_routes() {
+    let mut input = assessment();
+    input["arguments"]["second"] = input["arguments"]["experiment"].clone();
+    input["claims"]["pressure"]["contested_arguments"] = json!(["experiment", "second"]);
+    let packet = AssessmentPacketBuilder::new(
+        PacketLimits {
+            max_arguments: 1,
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap()
+    .build(&input, None, None)
+    .unwrap();
+    let context = model_projection(&packet).unwrap();
+    assert_eq!(
+        context["omitted"],
+        json!({"related_arguments":1, "contested_arguments":1, "arguments":1})
+    );
+    assert_eq!(context["summary_complete"], false);
+    assert_eq!(context["complete"], true);
 }

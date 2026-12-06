@@ -78,33 +78,18 @@ impl Construction<'_> {
             ));
         }
         let mut subs = IndexSet::new();
-        let mut ordinary = IndexSet::new();
-        let mut defeasible = IndexSet::new();
-        let mut last = IndexSet::new();
         let mut strength = rank;
-        if top == "ordinary" {
-            ordinary.insert(atom.to_owned());
-        }
-        if top == "defeasible" {
-            let id = rule_id.expect("checked defeasible rule").to_owned();
-            defeasible.insert(id.clone());
-            last.insert(id);
-        }
+        let links = LastLinks::collect(
+            (top == "ordinary").then_some(atom),
+            rule_id.filter(|_| top == "defeasible"),
+            children
+                .iter()
+                .map(|&index| &self.arguments.values[index].links),
+        );
         for &index in children {
             let child = &self.arguments.values[index];
             for &sub in child.subarguments.iter().chain([&index]) {
                 subs.insert(sub);
-            }
-            for premise in &child.ordinary {
-                ordinary.insert(premise.clone());
-            }
-            for rule in &child.defeasible {
-                defeasible.insert(rule.clone());
-            }
-            if top != "defeasible" {
-                for rule in &child.last {
-                    last.insert(rule.clone());
-                }
             }
             strength = strength.min(child.strength);
         }
@@ -118,9 +103,7 @@ impl Construction<'_> {
             rule_id: rule_id.map(str::to_owned),
             rule_name: name.map(str::to_owned),
             rank: (rank != 1001).then_some(rank),
-            ordinary: ordinary.into_iter().collect(),
-            defeasible: defeasible.into_iter().collect(),
-            last: last.into_iter().collect(),
+            links,
         });
         self.arguments
             .by_atom

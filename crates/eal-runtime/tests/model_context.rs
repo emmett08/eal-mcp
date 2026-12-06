@@ -107,3 +107,30 @@ fn packet_wide_issue_omissions_preserve_uncertainty_for_all_unavailable_evidence
         assert_eq!(context["evidence"]["pass"]["requirements"], "met");
     }
 }
+
+#[test]
+fn legacy_packet_conversion_retains_ambiguity_and_does_not_certify_projection_coverage() {
+    for (schema, complete) in [
+        ("EAL/assessment-packet/2", true),
+        ("EAL/assessment-packet/3", false),
+    ] {
+        let mut input = registered();
+        let packet = &mut input["packet"];
+        packet["schema"] = json!(schema);
+        if !complete {
+            packet["complete"] = json!(false);
+            packet["claims"]["pressure"]["assessment_complete"] = json!(false);
+        }
+        let method = &mut packet["arguments"]["experiment"]["method_result"];
+        method["require_holds"] = json!([true, false]);
+        method["require_omitted"] = json!(1);
+        let result = ModelContextBuilder::new().build(&input).unwrap();
+        assert_eq!(result["complete"], complete);
+        assert_eq!(result["summary_complete"], false);
+        assert_eq!(result["omitted"]["legacy_projection"], 1);
+        assert_eq!(result["omitted"]["method_requirements"], 1);
+        let method = &result["arguments"]["experiment"]["method_result"];
+        assert_eq!(method["require_results"], json!(["met", "unresolved"]));
+        assert!(method.get("require_holds").is_none());
+    }
+}

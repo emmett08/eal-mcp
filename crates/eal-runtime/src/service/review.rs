@@ -213,13 +213,7 @@ fn method_issue(
 }
 
 fn decidable(predicate: &Value) -> bool {
-    match (predicate["holds"].as_bool(), predicate.get("comparable")) {
-        (Some(_), Some(flag)) => flag == true,
-        // Legacy assessments stored only holds. True required a successful
-        // comparison, while false covered both a negative and an unreadable test.
-        (Some(true), None) => true,
-        _ => false,
-    }
+    Requirements::method_predicate(predicate) != Requirements::Unresolved
 }
 
 /// Keep the links an investigator needs to trace a gap back to a premise,

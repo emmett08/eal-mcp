@@ -527,3 +527,91 @@ fn invalid_assessment_packet_limits_are_rejected_before_acquisition() {
 
 #[path = "common/companion.rs"]
 mod companion;
+
+#[test]
+fn registered_method_tests_preserve_decidability_and_missing_tail_in_model_context() {
+    use eal_runtime::model_context::ModelContextBuilder;
+    let source = r#"language "EAL/4"
+environment lab {
+ require site == "bench"
+}
+tool reader {
+ version "1"
+}
+evidence sample {
+ tool reader
+ kind sample
+ environment lab
+ max_age 60
+ require trials == 100
+}
+reasoning check {
+ method "inductive/1"
+ rationale "A lower limit above the declared threshold supports the finding."
+ TESTS
+}
+claim works {
+ statement "The measured sample passes every registered comparison."
+ environment lab
+ proposition {
+  subject "sample"
+  quantity "probability"
+  unit "1"
+  scope "bench"
+  valid_from "2039-01-01T00:00:00Z"
+  valid_until "2041-01-01T00:00:00Z"
+  query {"confidence":0.95}
+  result lower >= 0
+ }
+}
+argument route = [evidence sample] via check => works binding sample
+"#;
+    for (count, last, outcome) in [
+        (1, "lower >= 0", "met"),
+        (1, "lower / (lower - lower) > 0.8", "unresolved"),
+        (15, "lower > 0.8", "not_met"),
+        (16, "lower > 0.8", "not_met"),
+        (17, "lower > 0.8", "not_met"),
+    ] {
+        let mut tests = (1..count)
+            .map(|n| format!("require lower < {n}\n "))
+            .collect::<String>();
+        tests.push_str(&format!("require {last}"));
+        let workspace = Workspace::new(&source.replace("TESTS", &tests));
+        let mut observation: Value =
+            serde_json::from_slice(&std::fs::read(workspace.0.join("observation.json")).unwrap())
+                .unwrap();
+        observation["value"] = json!({"successes":2,"trials":100});
+        workspace.write("observation.json", &observation.to_string());
+        let knowledge = workspace.knowledge(default_registry().clone());
+        let assessment = assess(&knowledge);
+        let retrieved = knowledge
+            .host
+            .retrieve_packet("demo", id(&assessment), "works", PacketLimits::default())
+            .unwrap();
+        let context = ModelContextBuilder::new().build(&retrieved).unwrap();
+        assert_eq!(
+            assessment["status"],
+            if outcome == "met" {
+                "supported"
+            } else {
+                "unsupported"
+            }
+        );
+        let mut expected = vec!["met"; count - 1];
+        expected.push(outcome);
+        for view in [&assessment["packet"], &retrieved["packet"], &context] {
+            assert_eq!(view["complete"], true);
+            assert_eq!(view["summary_complete"], count <= 16);
+            let method = &view["arguments"]["route"]["method_result"];
+            assert_eq!(method["require_results"], json!(&expected[..count.min(16)]));
+            assert!(method.get("require_holds").is_none());
+            if count > 16 {
+                assert_eq!(method["require_omitted"], 1);
+                assert_eq!(view["omitted"]["method_requirements"], 1);
+            } else {
+                assert_eq!(view["omitted"], json!({}));
+            }
+        }
+    }
+}

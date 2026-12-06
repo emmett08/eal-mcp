@@ -1,0 +1,15 @@
+{
+  "observed_at": "2020-01-01T10:05:00Z",
+  "context": {},
+  "request": {
+    "tool": "delivery",
+    "tool_version": "1",
+    "input": {},
+    "context": {}
+  },
+  "value": {
+    "reading_id": "R1",
+    "recipient": "duty engineer",
+    "received_min": 60
+  }
+}

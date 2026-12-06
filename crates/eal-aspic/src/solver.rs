@@ -12,6 +12,7 @@ use eal_core::ExecutionLimits;
 use serde_json::{Value, json};
 
 use crate::AspicError;
+pub(crate) use model::LastLinks;
 use model::{Argument, Arguments, CheckedTheory, Edges, argument_id};
 
 type SolverResult<T> = Result<T, AspicError>;

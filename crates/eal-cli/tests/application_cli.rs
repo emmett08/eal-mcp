@@ -163,7 +163,7 @@ fn register_find_collect_reason_packet_model_context_and_history_share_durable_s
         workspace.run(&["packet", assessment_id, "--claim", "works"]),
         0,
     );
-    assert_eq!(packet["schema"], "EAL/assessment-packet/2");
+    assert_eq!(packet["schema"], "EAL/assessment-packet/4");
     assert_eq!(packet["assessment_id"], assessment_id);
     assert_eq!(packet["collection_id"], collection_id);
     assert_eq!(
@@ -191,7 +191,7 @@ fn register_find_collect_reason_packet_model_context_and_history_share_durable_s
         ]),
         0,
     );
-    assert_eq!(prepared["schema"], "EAL/model-context/2");
+    assert_eq!(prepared["schema"], "EAL/model-context/3");
     assert_eq!(prepared["assessment"]["reused_count"], 1);
     assert_eq!(prepared["assessment"]["collected_count"], 0);
     assert_eq!(

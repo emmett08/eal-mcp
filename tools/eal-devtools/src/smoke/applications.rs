@@ -115,7 +115,7 @@ pub fn run(options: &Options) -> Result<Value> {
         .ok_or("Missing assessment ID")?;
     let packet = h.cli(&["packet", id, "--claim", "works"])?;
     ensure(
-        packet["schema"] == "EAL/assessment-packet/2"
+        packet["schema"] == "EAL/assessment-packet/4"
             && packet["assessment_id"] == reused["assessment_id"]
             && packet["collection_id"] == reused["collection_id"],
         "Packet correspondence failed",
@@ -142,7 +142,7 @@ pub fn run(options: &Options) -> Result<Value> {
         &h.now,
     ])?;
     ensure(
-        prepared["schema"] == "EAL/model-context/2"
+        prepared["schema"] == "EAL/model-context/3"
             && prepared["assessment"]["reused_count"] == 1
             && prepared["assessment"]["collected_count"] == 0,
         "Model context reacquired evidence",

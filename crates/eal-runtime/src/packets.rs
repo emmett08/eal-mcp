@@ -11,9 +11,8 @@ pub(crate) use projection::collection_records;
 pub(crate) mod shape;
 use shape::{bounded, digest, identifier, ids, mapping, record_identifier, scalar, state};
 
-pub const PACKET_SCHEMA: &str = "EAL/assessment-packet/2";
-/// Version 3 adds mandatory qualification for computationally incomplete results.
-pub const INCOMPLETE_PACKET_SCHEMA: &str = "EAL/assessment-packet/3";
+pub const PACKET_SCHEMA: &str = "EAL/assessment-packet/4";
+pub(crate) const METHOD_TEST_LIMIT: usize = 16;
 const CLAIM_STATES: &[&str] = &["supported", "contested", "unsupported", "out_of_scope"];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -170,16 +169,13 @@ impl AssessmentPacketBuilder {
         {
             return Err("Collection identifier must be bounded".into());
         }
-        let mut packet = json!({"schema": if complete {PACKET_SCHEMA} else {INCOMPLETE_PACKET_SCHEMA}, "assessment_id": assessment_id,
+        let mut packet = json!({"schema": PACKET_SCHEMA, "complete": complete, "assessment_id": assessment_id,
             "collection_id": collection_id, "source_digest": digest(&assessment["source_digest"]),
             "context_fingerprint": digest(&assessment["context_fingerprint"]),
             "method_registry_fingerprint": digest(&assessment["method_registry_fingerprint"]),
             "claims": {}, "premise_claims": {}, "arguments": {}, "assumptions": {}, "objections": {}, "evidence": {},
             "omitted": {}, "summary_complete": true,
             "full_explanation": {"operation": "explain", "assessment_id": assessment_id, "detail": "full"}});
-        if !complete {
-            packet["complete"] = json!(false);
-        }
         let mut omitted = Map::new();
         if claims.is_none() && entries.len() > selected.len() {
             add(&mut omitted, "claims", entries.len() - selected.len());
@@ -215,12 +211,20 @@ impl AssessmentPacketBuilder {
                 }
             }
             let mut claim = json!({"status": state(entry.get("status"), CLAIM_STATES)?,
-                "grounded_label": bounded(entry.get("grounded_label")),
-                "supporting_arguments": prefix(support, self.limits.max_arguments),
-                "contested_arguments": prefix(contested, self.limits.max_arguments),
-                "related_arguments": prefix(related, self.limits.max_arguments),
-                "active_objections": prefix(active, self.limits.max_objections),
-                "undecided_objections": prefix(undecided, self.limits.max_objections)});
+                "grounded_label": bounded(entry.get("grounded_label"))});
+            for (field, links, limit) in [
+                ("supporting_arguments", support, self.limits.max_arguments),
+                ("contested_arguments", contested, self.limits.max_arguments),
+                ("related_arguments", related, self.limits.max_arguments),
+                ("active_objections", active, self.limits.max_objections),
+                (
+                    "undecided_objections",
+                    undecided,
+                    self.limits.max_objections,
+                ),
+            ] {
+                claim[field] = json!(counted_prefix(links, limit, &mut omitted, field));
+            }
             if !complete {
                 claim["assessment_complete"] = json!(false);
             }
@@ -496,8 +500,8 @@ impl AssessmentPacketBuilder {
         for name in ids.iter().take(limit) {
             if let Some(item) = entries.get(name).and_then(Value::as_object) {
                 packet[label][name] = match label {
-                    "arguments" => self.argument(item)?,
-                    "objections" => projection::objection(item)?,
+                    "arguments" => self.argument(item, omitted)?,
+                    "objections" => projection::objection(item, omitted)?,
                     "assumptions" => projection::assumption(item)?,
                     "evidence" => self.evidence(item)?,
                     _ => unreachable!(),
@@ -526,6 +530,17 @@ fn group<'a>(
 fn prefix<T>(mut values: Vec<T>, limit: usize) -> Vec<T> {
     values.truncate(limit);
     values
+}
+fn counted_prefix<T>(
+    values: Vec<T>,
+    limit: usize,
+    omitted: &mut Map<String, Value>,
+    label: &str,
+) -> Vec<T> {
+    if values.len() > limit {
+        add(omitted, label, values.len() - limit);
+    }
+    prefix(values, limit)
 }
 fn add(omitted: &mut Map<String, Value>, key: &str, amount: usize) {
     let old = omitted.get(key).and_then(Value::as_u64).unwrap_or(0);
