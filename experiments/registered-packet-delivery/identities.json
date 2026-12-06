@@ -1,0 +1,39 @@
+{
+  "archive_sha256": "7e7beef9f0560ce2eb5074bd40dc4b3ed1d416abc82ca9eed96487d64d9dbcb5",
+  "measured": {
+    "tracked_revision": "b91d3c0fcaa99017227561903b00bcf0e87b271c",
+    "matching_source_revision": "a68490367fc0e74e01e9c86fe5a47ae48d3eb27b",
+    "server_sha256": "59cd9debcce763f6fbe73675cd5571adda37c0c40f559bd2b668ccdad30c9cfc",
+    "source_sha256": {
+      "crates/eal-mcp/src/operations.rs": "9f448bfb6b2ec68bae2849b31cae15bebf1aeb16c9303dcd8f9f024e858d940e",
+      "crates/eal-mcp/src/operations/requests.rs": "e671ac953d8cfea96733dc09d797878d3492bc66008c3f0bde7770735b888701",
+      "crates/eal-runtime/src/packets.rs": "fce8d7f48ad655fdf71349adb8c0077b8708af3a837c83a4c29613d0cd6881a6",
+      "crates/eal-runtime/src/packets/budget.rs": "a2fa7a49502194506ebcb205782117a4d339407a1635ade0629a068e6c235200",
+      "crates/eal-runtime/src/packets/shape.rs": "f747c72e2030704692d80776eadfd7f8b200181c6674450853a7803e6250b300"
+    }
+  },
+  "replay": {
+    "revisions": {
+      "released": "b91d3c0fcaa99017227561903b00bcf0e87b271c",
+      "candidate": "506221193bf8e6d09fe6ab109f846c0491f45d47"
+    },
+    "binaries_sha256": {
+      "released": {
+        "eal-host": "1b76ec51939856abc0b608bbc1f4a65ea90f829e02157c8e1afca0818368cdf2",
+        "eal-mcp": "5d9b1da23d82488022fe812664e6bc81bc33cfc0906836227b2d51c6d988355f"
+      },
+      "candidate": {
+        "eal-host": "e3146d1cc79c77ab597ca944c4fcbbcb3eb7555744b611fe3bbcf42b18636702",
+        "eal-mcp": "7e3f97f5c291a8c69d06db02887c7f33e5b5a294916267be215672608b618c65"
+      }
+    },
+    "candidate_production_file_sha256": {
+      "crates/eal-mcp/src/operations.rs": "9f448bfb6b2ec68bae2849b31cae15bebf1aeb16c9303dcd8f9f024e858d940e",
+      "crates/eal-mcp/src/operations/requests.rs": "e671ac953d8cfea96733dc09d797878d3492bc66008c3f0bde7770735b888701",
+      "crates/eal-runtime/src/packets.rs": "fce8d7f48ad655fdf71349adb8c0077b8708af3a837c83a4c29613d0cd6881a6",
+      "crates/eal-runtime/src/packets/budget.rs": "0f9914204c6ac795094764ab5c31558009c8bb732ca0ebef9a9ce7f1e3edcecd",
+      "crates/eal-runtime/src/packets/projection.rs": "758f9f9607f2645cd049ba1f30dfaedf6b562bdfb07ab42166827500085172b0",
+      "crates/eal-runtime/src/packets/shape.rs": "f747c72e2030704692d80776eadfd7f8b200181c6674450853a7803e6250b300"
+    }
+  }
+}

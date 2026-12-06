@@ -89,7 +89,7 @@ impl Workspace {
         std::fs::write(self.0.join(path), contents).unwrap();
     }
 
-    fn knowledge(&self, methods: MethodRegistry) -> EALKnowledgeBase {
+    fn open(&self, methods: MethodRegistry) -> EALKnowledgeBase {
         let service = Arc::new(
             ReasoningService::new(ServiceConfig {
                 workspace: self.0.clone(),
@@ -104,7 +104,11 @@ impl Workspace {
             })
             .unwrap(),
         );
-        let knowledge = EALKnowledgeBase::new(service).unwrap();
+        EALKnowledgeBase::new(service).unwrap()
+    }
+
+    fn knowledge(&self, methods: MethodRegistry) -> EALKnowledgeBase {
+        let knowledge = self.open(methods);
         knowledge
             .register(
                 "case.eal",
@@ -295,6 +299,43 @@ fn a_different_current_method_registry_cannot_reinterpret_an_old_assessment() {
             .unwrap()["packet"],
         assessment["packet"]
     );
+}
+
+#[test]
+fn the_stored_result_survives_when_its_method_is_unavailable_for_projection() {
+    let workspace = Workspace::new(SOURCE);
+    let original = workspace.knowledge(default_registry().clone());
+    let assessment = assess(&original);
+    drop(original);
+
+    // Reopen the same store without registering the source again. The
+    // assessment still exists, but the host lacks its output contract.
+    let missing = workspace.open(MethodRegistry::default());
+    assert!(
+        missing
+            .service
+            .method_registry()
+            .get("structured/1")
+            .is_none()
+    );
+    assert_eq!(
+        missing.explain(id(&assessment), None).unwrap()["assessment_id"],
+        id(&assessment)
+    );
+    let error = missing
+        .host
+        .retrieve_packet("demo", id(&assessment), "works", PacketLimits::default())
+        .unwrap_err();
+    assert!(error.contains("method registry differs"), "{error}");
+    drop(missing);
+
+    let restored = workspace.open(default_registry().clone());
+    let retrieved = restored
+        .host
+        .retrieve_packet("demo", id(&assessment), "works", PacketLimits::default())
+        .unwrap();
+    assert_eq!(retrieved["packet"], assessment["packet"]);
+    assert_eq!(retrieved["assessed_at"], assessment["assessed_at"]);
 }
 
 #[test]
@@ -613,5 +654,38 @@ argument route = [evidence sample] via check => works binding sample
                 assert_eq!(view["omitted"], json!({}));
             }
         }
+    }
+}
+
+#[test]
+fn selecting_the_result_retains_the_challenge_to_a_premise_without_any_route() {
+    use eal_runtime::model_context::ModelContextBuilder;
+    let source = SOURCE.replace(
+        "argument observation = [evidence reading] via measured => premise",
+        "objection challenge = [evidence reading] -x> claim premise\n\
+         argument independent = [evidence reading] via measured => works",
+    );
+    let workspace = Workspace::new(&source);
+    let knowledge = workspace.knowledge(default_registry().clone());
+    let assessed = assess(&knowledge);
+    let direct = knowledge
+        .service
+        .packet(id(&assessed), Some("premise"))
+        .unwrap();
+    let retrieved = knowledge
+        .host
+        .retrieve_packet("demo", id(&assessed), "works", PacketLimits::default())
+        .unwrap();
+    let context = ModelContextBuilder::new().build(&retrieved).unwrap();
+    assert_eq!(direct["objections"]["challenge"]["status"], "active");
+    for view in [&assessed["packet"], &retrieved["packet"], &context] {
+        assert_eq!(view["assessment_id"], direct["assessment_id"]);
+        assert_eq!(view["claims"]["works"]["status"], "supported");
+        assert_eq!(view["premise_claims"]["premise"]["status"], "unsupported");
+        assert_eq!(view["objections"], direct["objections"]);
+        assert_eq!(view["objections"]["challenge"]["target"], "premise");
+        assert_eq!(view["summary_complete"], true);
+        assert_eq!(view["omitted"], json!({}));
+        assert!(!view.to_string().contains("private_reading"));
     }
 }

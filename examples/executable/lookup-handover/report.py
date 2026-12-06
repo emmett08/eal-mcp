@@ -3,6 +3,8 @@
 import json
 import sys
 
+import record_json
+
 
 def report(view):
     if (
@@ -42,7 +44,7 @@ def report(view):
         "claim_status": result["status"],
         "grounded_label": result["grounded_label"],
         "prose_verified": result["prose_verified"],
-        "scope": json.loads(scope["statement"])
+        "scope": record_json.loads(scope["statement"])
         if scope["status"] == "supported"
         else None,
         "disposition": disposition,
@@ -53,5 +55,9 @@ def report(view):
 
 
 if __name__ == "__main__":
-    received = json.load(sys.stdin)
-    print(json.dumps(report(received.get("result", received)), separators=(",", ":")))
+    try:
+        received = record_json.loads(sys.stdin.read())
+        output = report(received.get("result", received))
+    except ValueError as error:
+        sys.exit(str(error))
+    print(json.dumps(output, separators=(",", ":")))

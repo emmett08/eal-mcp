@@ -112,6 +112,15 @@ fn explicit_formal_method_is_assessed_without_recursive_source_compilation() {
 }
 
 fn reports(directives: &str, semantics: &str, query_mode: &str) -> Value {
+    reports_with_third(directives, semantics, query_mode, None)
+}
+
+fn reports_with_third(
+    directives: &str,
+    semantics: &str,
+    query_mode: &str,
+    third: Option<bool>,
+) -> Value {
     let source = format!(
         r#"language "EAL/4"
 environment lab {{
@@ -150,10 +159,14 @@ context environment lab, kind test, max_age 60 {{
 "#
     );
     let context = json!({});
-    let records = json!({
+    let mut records = json!({
         "first":native_case::observation(&source,"first",&context,json!({"early":true})),
         "second":native_case::observation(&source,"second",&context,json!({"early":false}))
     });
+    if let Some(early) = third {
+        records["third"] =
+            native_case::observation(&source, "third", &context, json!({"early":early}));
+    }
     let mut options = CompileOptions::new("early", native_case::NOW, &context);
     options.semantics = semantics;
     options.query_mode = query_mode;
@@ -332,4 +345,193 @@ context environment lab, kind test, max_age 60 {
             assert!(witnesses.iter().any(|w| w["target"] == *target));
         }
     }
+}
+
+#[test]
+fn export_checks_the_selected_query_independently_of_the_authored_claim() {
+    let limits = ExecutionLimits::default();
+    let export = |input: &Value| eal_aspic::export_aspic_view(input, &limits);
+    let mut unconstructed = native_case::case();
+    unconstructed["records"] = json!({});
+    let mut outside = unconstructed.clone();
+    outside["context"] = json!({"site":"elsewhere"});
+    // A disconnected odd cycle leaves the complete theory without a stable extension.
+    let cycle = r#"
+ claim a {
+  statement "First alternative."
+ }
+ claim b {
+  statement "Second alternative."
+ }
+ claim c {
+  statement "Third alternative."
+ }
+ argument from_a = [evidence first] via report => a
+ argument from_b = [evidence first] via report => b
+ argument from_c = [evidence first] via report => c
+ contrary a to b reviewed "Fixture conflicts"
+ contrary b to c reviewed "Fixture conflicts"
+ contrary c to a reviewed "Fixture conflicts"
+ "#;
+    for (result, query, expected) in [
+        (
+            reports(cycle, "stable", "sceptical"),
+            "no_extension",
+            "unsupported",
+        ),
+        (
+            reports("", "preferred", "credulous"),
+            "accepted",
+            "supported",
+        ),
+        (
+            reports("", "preferred", "sceptical"),
+            "undecided",
+            "contested",
+        ),
+        (
+            reports(
+                r#"prefer right over left reviewed "Review of the rules""#,
+                "grounded",
+                "sceptical",
+            ),
+            "rejected",
+            "contested",
+        ),
+        (compile(&unconstructed), "unconstructed", "unsupported"),
+        (compile(&outside), "unconstructed", "out_of_scope"),
+    ] {
+        assert_eq!(result["formal"]["query_status"], query);
+        assert_eq!(result["claim_status"], expected);
+        assert_eq!(
+            result["source_map"]["goal"]["in_scope"],
+            expected != "out_of_scope"
+        );
+        let view = export(&result).unwrap();
+        assert_eq!(view["claim_status"], expected);
+        assert_eq!(
+            view["authored_claim_status"],
+            result["authored_claim_status"]
+        );
+
+        for changed in ["supported", "unsupported", "contested", "out_of_scope"] {
+            if changed != expected {
+                let mut stale = result.clone();
+                stale["claim_status"] = json!(changed);
+                assert!(export(&stale).unwrap_err().contains("claim_status"));
+            }
+        }
+        let mut from_scope = result.clone();
+        from_scope
+            .as_object_mut()
+            .unwrap()
+            .remove("authored_claim_status");
+        from_scope.as_object_mut().unwrap().remove("claim_status");
+        assert_eq!(export(&from_scope).unwrap()["claim_status"], expected);
+        let mut wrong_scope = result.clone();
+        wrong_scope["source_map"]["goal"]["in_scope"] = json!(expected == "out_of_scope");
+        assert!(export(&wrong_scope).unwrap_err().contains("scope"));
+        wrong_scope["source_map"]["goal"]["in_scope"] = json!("yes");
+        assert!(export(&wrong_scope).is_err());
+
+        // Agreement among supplied fields cannot override a goal-producing rule.
+        if query != "unconstructed" {
+            let mut forged = result.clone();
+            forged["source_map"]["goal"]["in_scope"] = json!(false);
+            forged["claim_status"] = json!("out_of_scope");
+            forged["authored_claim_status"] = json!("out_of_scope");
+            assert!(export(&forged).unwrap_err().contains("scope"));
+            forged["source_map"]["goal"]
+                .as_object_mut()
+                .unwrap()
+                .remove("in_scope");
+            assert!(export(&forged).unwrap_err().contains("scope"));
+        }
+
+        // Earlier compilations supplied scope through the authored status only.
+        let mut legacy = result.clone();
+        legacy["source_map"]["goal"]
+            .as_object_mut()
+            .unwrap()
+            .remove("in_scope");
+        assert_eq!(export(&legacy).unwrap()["claim_status"], expected);
+        legacy["claim_status"] = if expected == "supported" {
+            json!("contested")
+        } else {
+            json!("supported")
+        };
+        assert!(export(&legacy).unwrap_err().contains("claim_status"));
+        legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("authored_claim_status");
+        assert!(export(&legacy).unwrap()["claim_status"].is_null());
+        let bare =
+            json!({"theory":result["theory"],"formal":result["formal"],"claim_status":"supported"});
+        assert!(export(&bare).unwrap()["claim_status"].is_null());
+    }
+}
+
+#[test]
+fn transitive_priorities_depend_on_emitted_intermediates() {
+    let steps = r#"
+ evidence third {
+  tool reader
+  input {"instrument":3}
+  require early == true
+ }
+ claim other {
+  statement "The third instrument reported an early finish."
+ }
+ argument middle = [evidence third] via report => other
+ prefer left over middle reviewed "Review of the first pair"
+ prefer middle over right reviewed "Review of the second pair"
+ prefer first over third reviewed "Review of the instruments"
+ "#;
+    let direct = format!("{steps}\n prefer left over right reviewed \"Independent comparison\"");
+    for (available, directives, count, status) in [
+        (true, steps, 3, "accepted"),
+        (false, steps, 0, "undecided"),
+        (false, direct.as_str(), 1, "accepted"),
+    ] {
+        let result = reports_with_third(directives, "grounded", "sceptical", Some(available));
+        assert_eq!(result["formal"]["query_status"], status);
+        assert_eq!(result["formal"]["preference"], "last_link_partial");
+        assert_eq!(
+            result["theory"]["priorities"].as_array().unwrap().len(),
+            count
+        );
+        assert_eq!(result["routes"]["middle"]["emitted"], available);
+        let missing = if available {
+            json!([])
+        } else {
+            json!([
+                {"kind":"rule","higher":"left","lower":"middle","missing":["middle"]},
+                {"kind":"rule","higher":"middle","lower":"right","missing":["middle"]},
+                {"kind":"premise","higher":"first","lower":"third","missing":["third"]}
+            ])
+        };
+        assert_eq!(result["source_map"]["inactive_priorities"], missing);
+        eal_aspic::export_aspic_view(&result, &ExecutionLimits::default()).unwrap();
+    }
+}
+
+#[test]
+fn an_emitted_rule_can_carry_a_priority_even_without_a_complete_derivation() {
+    let directives = r#"
+ claim missing {
+  statement "A separate observation reached the reviewer."
+ }
+ claim other {
+  statement "The reviewer can use the separate observation."
+ }
+ argument middle = [premises missing] via report => other
+ prefer left over middle reviewed "Review of the first pair"
+ prefer middle over right reviewed "Review of the second pair"
+ "#;
+    let result = reports(directives, "grounded", "sceptical");
+    assert_eq!(result["routes"]["middle"]["emitted"], true);
+    assert_eq!(result["routes"]["middle"]["argument_ids"], json!([]));
+    assert_eq!(result["source_map"]["inactive_priorities"], json!([]));
+    assert_eq!(result["formal"]["query_status"], "accepted");
 }

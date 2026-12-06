@@ -17,6 +17,20 @@ pub use snapshot::CompiledTheory;
 pub const PROFILE: &str = "EAL/4-compiled-aspic/5";
 const RANK: i64 = 500;
 
+/// Translate the selected query under the EAL goal's declared scope.
+/// An out-of-scope claim stays outside the assessment even with no formal route.
+pub(crate) fn projected_status(in_scope: bool, query: &Value) -> Result<&'static str, String> {
+    if !in_scope {
+        return Ok("out_of_scope");
+    }
+    match query.as_str() {
+        Some("accepted") => Ok("supported"),
+        Some("rejected" | "undecided") => Ok("contested"),
+        Some("unconstructed" | "no_extension") => Ok("unsupported"),
+        _ => Err("Unknown ASPIC query status".into()),
+    }
+}
+
 /// All authority and snapshot inputs are supplied by the caller. Compilation
 /// performs no collection, clock lookup or filesystem access.
 pub struct CompileOptions<'a> {
@@ -206,6 +220,8 @@ fn compile(
             "Compiled theory exceeds its bounded profile: {message}"
         )),
     })?;
+    mapping["goal"]["in_scope"] =
+        json!(assessment["claims"][options.goal]["status"] != "out_of_scope");
     mapping["assessment_digest"] = json!(canonical::canonical_digest(&assessment, limits)?);
     mapping["theory_digest"] = json!(canonical::canonical_digest(&theory, limits)?);
     mapping["snapshot_digest"] = json!(snapshot_digest(&mapping, limits)?);

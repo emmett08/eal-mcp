@@ -149,9 +149,34 @@ can affect comparisons. Under minimum rank, compare the `strength` of the
 attacker and the attacked subargument. Under either last-link policy,
 `preference_basis.last_links` maps their argument IDs to comparison elements.
 If either has `last_rule_ids`, compare those rule sets. Otherwise compare
-their `ordinary_atoms`. Read ranks or the transitive order from the theory
-and trace IDs to declarations through `source_map`. Only reciprocal attacks
-on ordinary premises or defeasible conclusions use this comparison.
+their `ordinary_atoms`. Read ranks from the theory or follow the priority
+links it retains. Trace IDs to declarations through `source_map`. Only
+reciprocal attacks on ordinary premises or defeasible conclusions use this
+comparison.
+
+### When does an indirect priority survive?
+
+The compiler keeps a priority between premises when both observations
+are available. It keeps a priority between rules when both rules enter the
+theory. The solver infers indirect priorities among those elements. A rule
+can therefore carry an indirect priority even when it lacks an argument
+for one of its antecedents.
+
+Suppose a third observation supports a separate claim through the rule
+`middle`. A reviewer prefers `left` over `middle` and `middle` over
+`right`. When all three rules enter the theory, the two comparisons order
+`left` above `right` and the early claim is accepted. If the third
+observation fails its check and the compiler omits `middle`, the two links
+disappear. Partial last-link comparison still applies. The early claim becomes
+undecided. A separately justified direct preference for `left` over `right`
+would survive the loss of `middle`.
+
+In current compilations `source_map.inactive_priorities` lists the excluded
+comparisons in declaration order. Each entry gives the comparison kind,
+the declared names `higher` and `lower`, and the names missing from the
+theory. Consult the corresponding evidence or rule entry and the original
+review in `source_map.formal_directives`. The formal theory contains only
+the retained links. Earlier compilations omit this diagnostic list.
 
 ## Recomputed export
 
@@ -161,6 +186,32 @@ host policy but cannot raise it. Edited labels, ranks, subarguments, extensions
 and defeat witnesses fail equality checks. The exporter also checks source-map
 structure, declaration correspondence, reviewed annotations and availability
 codes against the retained schema.
+
+The current exporter derives `claim_status` from the **selected query** and
+the supplied scope of the mapped EAL goal. For a goal within scope, the
+exporter rejects any supplied non-null status that conflicts with this table.
+
+| Recomputed query | Exported claim status |
+| --- | --- |
+| Accepted | `supported` |
+| Rejected or undecided | `contested` |
+| Unconstructed or no extension | `unsupported` |
+
+A goal outside scope retains `out_of_scope`. The exporter rejects that
+designation if the theory includes the goal as a premise or the conclusion
+of any rule, even when no complete argument uses that rule. The compiler supplies
+`source_map.goal.in_scope`. The exporter checks it against the scope
+indicated by `authored_claim_status` when both are present. For an older
+compilation the authored status alone can supply scope. If the mapping or
+the scope is missing, the exporter returns a null derived status.
+
+The authored status describes the ordinary EAL assessment. It can differ
+from the derived status even when both agree on scope. For example, both
+reports may have ordinary support while the sceptical query remains
+undecided. Scope and authored support depend on supplied provenance.
+Recomputing the graph cannot authenticate either. Older exports could copy
+a stale derived status. Re-export the original exchange before relying on
+that consistency check.
 
 An earlier solver could retain only the undercut when the same argument also
 rebutted the same step. Recomputing that case now yields both witnesses.

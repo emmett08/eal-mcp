@@ -12,11 +12,11 @@ import unittest
 HERE = Path(__file__).resolve().parent
 
 
-def render(journal):
+def render(policy, journal, *, acquired=None):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory).resolve()
-        for name in ("tools.toml", "policy.json"):
-            shutil.copy(HERE / name, root)
+        shutil.copy(HERE / "tools.toml", root)
+        (root / "policy.json").write_text(json.dumps(policy))
         (root / "journal.json").write_text(json.dumps(journal))
 
         def call(*args, data=None):
@@ -27,6 +27,11 @@ def render(journal):
 
         call(sys.executable, HERE / "prepare.py", "--policy", "policy.json",
              "--journal", "journal.json", "--output", "case.eal")
+        if acquired is not None:
+            # Assess the already generated program against new bytes. Native
+            # admission must work even when preparation never saw these bytes.
+            name, raw = acquired
+            (root / name).write_text(raw)
         settings = ["--workspace", root, "--registry", root / "tools.toml"]
         call("eal", *settings, "register", "case.eal", "--entry-id", "lookup",
              "--claim", "disposition", "--context", "{}")
@@ -50,11 +55,12 @@ def render(journal):
 
 class Handover(unittest.TestCase):
     def setUp(self):
+        self.policy = json.loads((HERE / "policy.json").read_text())
         self.journal = json.loads((HERE / "journal.json").read_text())
         self.rows = self.journal["value"]["attempts"]
 
-    def check_report(self, disposition, attempts):
-        view, output = render(self.journal)
+    def check_report(self, disposition, attempts, *, acquired=None):
+        view, output = render(self.policy, self.journal, acquired=acquired)
         claim = view["claim_result"]
         self.assertEqual(output["assessment_id"], view["assessment_id"])
         self.assertEqual(output["disposition"], disposition)
@@ -86,6 +92,85 @@ class Handover(unittest.TestCase):
     def test_uncovered_last_second(self):
         self.journal["value"]["complete_through_s"] = 41
         self.assertIsNone(self.check_report("insufficient", None)["scope"])
+
+    def check_rejected(self, name, raw, reason):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "policy.json").write_text(json.dumps(self.policy))
+            (root / "journal.json").write_text(json.dumps(self.journal))
+            (root / name).write_text(raw)
+            result = subprocess.run(
+                [sys.executable, HERE / "prepare.py", "--policy", "policy.json",
+                 "--journal", "journal.json", "--output", "case.eal"],
+                cwd=root, capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(reason, result.stderr)
+            self.assertFalse((root / "case.eal").exists())
+        self.check_report("insufficient", None, acquired=(name, raw))
+
+    def test_fractional_coverage_cannot_settle_either_disposition(self):
+        # Preserve the decimal literal through both readers.
+        for empty in (False, True):
+            with self.subTest(empty=empty):
+                if empty:
+                    self.rows.clear()
+                raw = json.dumps(self.journal).replace(
+                    '"complete_through_s": 50', '"complete_through_s": 41.99999999999999999'
+                )
+                self.check_rejected("journal.json", raw, "complete_through_s")
+
+    def test_epoch_nanosecond_before_cutoff(self):
+        self.rows.clear()
+        self.policy["value"]["scope"].update(change_s=1794733170, cutoff_s=1794733200)
+        self.journal["value"]["complete_through_s"] = 1794733200
+        self.check_report("keep_open", [])
+        raw = json.dumps(self.journal).replace("1794733200", "1794733199.999999999")
+        self.check_rejected("journal.json", raw, "complete_through_s")
+
+    def test_types_survive_near_integer_rounding(self):
+        for name, before, after, reason in (
+            ("policy.json", '"change_s": 12', '"change_s": 12.0', "change_s"),
+            ("policy.json", '"cutoff_s": 42', '"cutoff_s": 41.99999999999999999', "cutoff_s"),
+            ("journal.json", '"request_s": 32', '"request_s": 32e0', "attempt"),
+            ("journal.json", '"reply_s": 42', '"reply_s": 42.00000000000000001', "attempt"),
+            ("journal.json", '"http_status": 200', '"http_status": 200.000000000000001', "attempt"),
+        ):
+            with self.subTest(field=before):
+                data = self.policy if name == "policy.json" else self.journal
+                raw = json.dumps(data)
+                self.assertIn(before, raw)
+                self.check_rejected(name, raw.replace(before, after), reason)
+
+    def test_duplicate_names_in_nested_objects(self):
+        for name, key, a, b in (
+            ("policy.json", "cutoff_s", 42, 41),
+            ("journal.json", "complete_through_s", 50, 41),
+            ("journal.json", "reply_s", 42, 43),
+        ):
+            for first, last in ((a, b), (b, a)):
+                with self.subTest(field=key, last=last):
+                    source = json.dumps(self.policy if name == "policy.json" else self.journal)
+                    escaped = key.replace("_", r"\u005f")
+                    raw = source.replace(f'"{key}": {a}', f'"{key}": {first}, "{escaped}": {last}')
+                    self.check_rejected(name, raw, "duplicate")
+
+    def test_report_rejects_ambiguous_json_and_embedded_scope(self):
+        view, _ = render(self.policy, self.journal)
+        raw = json.dumps(view)
+        duplicate_claim = raw.replace(
+            '"claim": "disposition"', r'"cl\u0061im": "other", "claim": "disposition"'
+        )
+        scope = view["premise_claims"]["scope_known"]
+        scope["statement"] = r'{"cutoff_s":41,"cutoff\u005fs":42}'
+        for data in (duplicate_claim, json.dumps(view)):
+            result = subprocess.run(
+                [sys.executable, HERE / "report.py"], input=data,
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("duplicate JSON key", result.stderr)
+            self.assertEqual(result.stdout, "")
 
     def test_mismatched_reply_with_known_scope(self):
         self.rows[1]["reply_to"] = "A1"

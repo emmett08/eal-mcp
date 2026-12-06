@@ -15,6 +15,18 @@ claims, alternative arguments, assumptions, objections, backing and evidence
 within declared bounds. A formal result does not by itself verify that the
 statement accurately describes the proposition.
 
+A claim can face an objection even when nobody has supplied an argument
+for it. The builder follows objections to every premise it reaches, including
+premises used by an objection. It also follows replies. Each traversal visits
+a node once, even when several routes share a premise or form a cycle. An
+independent route can support the selected conclusion while an alternative
+depends on a disputed premise.
+
+The observation list for a claim can include evidence used to challenge it.
+The list alone cannot tell a reader which route cites each item. To attribute
+a reading to a particular argument or objection, use the authorised full
+explanation for the same assessment and inspect that declaration's dependencies.
+
 ## Read completeness before interpreting a result
 
 Current packets use `EAL/assessment-packet/4`. Read the required Boolean
@@ -107,9 +119,13 @@ The default `PacketLimits` describe a compact result suitable for one retrieval:
 | Statement bytes | 1,024 |
 
 Configurable count limits range from 1 through 128 and statement limits from 1 through 4,096
-bytes. The total byte allowance must be at least 4,096. Premise traversal visits
-at most 128 arguments, and a claim's observation traversal visits at most 256
-graph nodes. The builder prioritises supported and contested arguments and counts omissions.
+bytes. The total byte allowance must be at least 4,096. The packet builder
+expands at most 128 arguments and 128 objections. It counts unexpanded arguments
+in `premise_traversal`. Objections beyond that limit count towards the omitted
+objection entries. The builder gives priority to supported and contested
+arguments and to active objections. Each claim's observation list follows
+the same links with a separate limit of 256 distinct nodes. A cut there adds
+one to `claim_dependency_routes` for that claim.
 
 A truncated statement ends on a UTF-8 boundary, reports its omitted byte count
 and sets `prose_verified=false`. A missing statement is an explicit omission.
@@ -171,7 +187,9 @@ Retrieval requires an exposed entry, a claim selected in the exact registered
 source and method revision, and a stored context fingerprint matching the entry.
 Historical source revisions remain retrievable without refreshing current files.
 The projecting runtime must still have the assessment's method registry because
-its output contracts determine what may be disclosed.
+its output contracts determine what may be disclosed. Removing the method
+can prevent projection even while the original assessment remains in the store.
+Restoring the exact registry allows retrieval at the original assessment time.
 
 Retrieval performs no collection or reassessment. Observation ages and freshness
 remain classifications at the original assessment time. Call `eal_assess_known`
@@ -224,7 +242,14 @@ Changes to the bytes sent to a model need separate cost measurements.
 ## Prepare model input from the retained result
 
 `ModelContextBuilder` accepts a registered assessment with a checked packet.
-It preserves statements, scalar method outputs, qualifications and omissions,
+For version 4 it checks the assessment identifier, each retained claim's
+status, statement field and prose qualification, and the omission information.
+A missing statement has a null value and an omission. The byte limit can also
+leave entire dependency sections out. These shape checks rely on the caller
+to supply a packet built from the stored assessment. Only that assessment can
+establish whether an objection was left out upstream.
+
+The context preserves statements, scalar method outputs, qualifications and omissions,
 replaces observation references with evidence IDs and removes opaque observation
 IDs. `ModelContextAdapter::prepare` returns an `EAL/model-context/3` envelope with
 `assessment`, `context` and `messages`. Send the `messages` array to the model.

@@ -52,8 +52,8 @@ impl ModelContextBuilder {
         {
             return Err("Model context contains an unknown claim status".into());
         }
-        if let Some(id) = packet.get("assessment_id")
-            && id != &assessment["assessment_id"]
+        if (!legacy || packet.contains_key("assessment_id"))
+            && packet.get("assessment_id") != assessment.get("assessment_id")
         {
             return Err(
                 "Packet assessment identifier differs from the registered assessment".into(),
@@ -67,6 +67,8 @@ impl ModelContextBuilder {
         {
             return Err("Packet claim status differs from the registered assessment".into());
         }
+        let byte_limited = packet.get("omitted").and_then(|o| o.get("details"))
+            == Some(&json!("packet_byte_limit"));
         result.insert("complete".into(), json!(!incomplete));
         for key in [
             "claims",
@@ -92,7 +94,12 @@ impl ModelContextBuilder {
                     }
                     check_omitted(value)?;
                 }
-                _ => check_group(key, value, legacy)?,
+                _ => {
+                    if !legacy && !byte_limited && !packet.contains_key(key) {
+                        return Err(format!("Packet version 4 requires the {key} section"));
+                    }
+                    check_group(key, value, legacy)?;
+                }
             }
             result.insert(key.into(), value.clone());
         }
@@ -270,6 +277,19 @@ fn check_summary(result: &mut Map<String, Value>, legacy: bool) -> Result<(), St
     if (has_arguments || !omitted.contains_key("details")) && missing != reported {
         return Err("Packet method omissions differ from its retained arguments".into());
     }
+    let missing_statement = ["claims", "premise_claims"].into_iter().any(|group| {
+        result[group]
+            .as_object()
+            .expect("checked group")
+            .values()
+            .any(|claim| claim["statement"].is_null())
+    });
+    if missing_statement
+        && result["omitted"].get("details").is_none()
+        && result["omitted"]["claim_statements"].as_u64().unwrap_or(0) == 0
+    {
+        return Err("Missing statements require an omission count".into());
+    }
     let truncated = ["claims", "premise_claims"].into_iter().any(|group| {
         result[group]
             .as_object()
@@ -341,6 +361,16 @@ fn check_group(kind: &str, value: &Value, legacy: bool) -> Result<(), String> {
     for (id, item) in entries {
         identifier(&json!(id))?;
         closed(item, keys)?;
+        if !legacy
+            && matches!(kind, "claims" | "premise_claims")
+            && ["status", "statement", "prose_verified"]
+                .iter()
+                .any(|field| item.get(field).is_none())
+        {
+            return Err(
+                "Packet version 4 requires claim status, statement and prose qualification".into(),
+            );
+        }
         if item.get("prose_verified") == Some(&Value::Bool(true))
             && (item.get("statement").is_none_or(|v| !v.is_string())
                 || item.get("statement_truncated") == Some(&Value::Bool(true)))

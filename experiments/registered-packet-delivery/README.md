@@ -6,6 +6,12 @@ a receiver reads an earlier assessment and decides whether new
 observations meet its policy. In the rule and ledger studies, the runtime
 evaluates the current observations before the receiver sees the claim statuses.
 
+The [identity manifest](identities.json) gives the archive digest, the measured
+server digest, each measured source path and digest, and the separate replay
+revisions and binaries. The matching source revision identifies five files.
+The measured server digest identifies the executable used for the calls. Run
+`python3 check_identity.py` here to check both identities and the archive.
+
 The primary handover comparison made 48 provider calls. The archive's
 `handover/primary.json` records the tracked base `b91d3c0f` and identifies
 the measured candidate server by its SHA-256 (prefix `59cd9deb`). All five

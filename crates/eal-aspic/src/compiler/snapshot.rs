@@ -129,6 +129,8 @@ impl CompiledTheory {
                 || mapping["goal"]["atom"] != self.theory["goal"]
                 || mapping["claims"][goal]["atom"] != self.theory["goal"]
                 || self.assessment["claims"].get(goal).is_none()
+                || mapping["goal"]["in_scope"]
+                    != (self.assessment["claims"][goal]["status"] != "out_of_scope")
                 || [
                     "source_digest",
                     "assessed_at",
@@ -248,15 +250,10 @@ impl CompiledTheory {
         let claim = self.source_map["goal"]["claim"]
             .as_str()
             .ok_or_else(|| AspicError::Invalid("Compiled goal has no claim identity".into()))?;
-        let claim_status = if self.assessment["claims"][claim]["status"] == "out_of_scope" {
-            "out_of_scope"
-        } else {
-            match formal["query_status"].as_str() {
-                Some("accepted") => "supported",
-                Some("rejected" | "undecided") => "contested",
-                _ => "unsupported",
-            }
-        };
+        let claim_status = projected_status(
+            self.assessment["claims"][claim]["status"] != "out_of_scope",
+            &formal["query_status"],
+        )?;
         Ok(json!({
             "profile": PROFILE,
             "formal": formal,

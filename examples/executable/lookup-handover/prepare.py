@@ -5,6 +5,8 @@ import json
 import re
 from pathlib import Path
 
+import record_json
+
 
 def string(value):
     return json.dumps(value, ensure_ascii=True, separators=(",", ":"))
@@ -28,6 +30,8 @@ def compile_case(policy_record, journal_record):
     scope_statement = string(policy)
     if len(scope_statement.encode("utf-8")) > 4096:
         raise ValueError("scope statement exceeds the registered projection's 4096-byte limit")
+    if type(journal_record["value"].get("complete_through_s")) is not int:
+        raise ValueError("journal requires integer complete_through_s")
     rows = journal_record["value"]["attempts"]
     if not isinstance(rows, list) or len(rows) > 8:
         raise ValueError("supply a finite journal of up to 8 paired attempts")
@@ -87,9 +91,10 @@ evidence row_{id_} {{
   bind "/record" from journal "/attempts/{index}"
   derive record
   require id == {string(id_)} and reply_to == id
+  require equal(request_s % 1, 0) and equal(reply_s % 1, 0)
   require request_s >= 0 and reply_s >= request_s
   require mode > "" and route > "" and requested_trace > ""
-  require http_status >= 100 and http_status <= 599
+  require equal(http_status % 1, 0) and http_status >= 100 and http_status <= 599
   require not equal(returned_trace, "")
 }}
 claim attempt_{id_} {{
@@ -137,8 +142,12 @@ if __name__ == "__main__":
     parser.add_argument("--journal", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    source = compile_case(
-        json.loads(args.policy.read_text()), json.loads(args.journal.read_text())
-    )
+    try:
+        source = compile_case(
+            record_json.loads(args.policy.read_text()),
+            record_json.loads(args.journal.read_text()),
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        parser.error(str(error))
     with args.output.open("x") as output:
         output.write(source)

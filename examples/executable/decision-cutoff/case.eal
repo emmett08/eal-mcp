@@ -14,39 +14,50 @@ tool delivery {
 }
 
 // Times in the payloads are UTC minutes after 09:00 on 1 January 2020.
+// Typed equality with integer zero rejects a floating remainder, even 0.0.
 // The team made the decision at minute 60. Calibration endpoints are inclusive.
 context environment review, max_age 3600, kind observation {
   evidence reading {
     tool instrument
     input {}
     require id == "R1" and clock == "C1"
-    require measured_min >= 0
+    require equal(measured_min % 1, 0) and measured_min >= 0
   }
   evidence certificate {
     tool calibration
     input {}
+    require equal(first_min % 1, 0) and equal(last_min % 1, 0)
     require clock == "C1" and first_min <= last_min
   }
   evidence receipt {
     tool delivery
     input {}
     require reading_id == "R1" and recipient == "duty engineer"
+    require equal(received_min % 1, 0)
   }
+  // A binding copies fields even when the source fails a requirement.
+  // Each comparison therefore checks the precision of its own operands.
+  // The arguments also require the sources for identity and recipient checks.
   evidence coverage {
     kind calculation
     input {"r":null,"c":null}
     bind "/r" from reading ""
     bind "/c" from certificate ""
-    derive object("covered", r.clock == c.clock and c.first_min <= r.measured_min and r.measured_min <= c.last_min)
-    require covered
+    derive object("same_clock", r.clock == c.clock, "first", c.first_min, "last", c.last_min, "measured", r.measured_min)
+    require equal(measured % 1, 0)
+    require equal(first % 1, 0) and equal(last % 1, 0)
+    require same_clock
+    require first <= measured and measured <= last
   }
   evidence within_window {
     kind calculation
     input {"r":null,"d":null}
     bind "/r" from reading ""
     bind "/d" from receipt ""
-    derive object("timely", r.id == d.reading_id and r.measured_min <= d.received_min and d.received_min <= 60)
-    require timely
+    derive object("same_reading", r.id == d.reading_id, "measured", r.measured_min, "received", d.received_min)
+    require equal(measured % 1, 0) and equal(received % 1, 0)
+    require same_reading
+    require measured <= received and received <= 60
   }
 
   reasoning compare {

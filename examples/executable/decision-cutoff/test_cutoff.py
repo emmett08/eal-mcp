@@ -19,11 +19,13 @@ class Cutoff(unittest.TestCase):
         for name in ("case.eal", "tools.toml", "instrument.json", "calibration.json", "delivery.json"):
             shutil.copy(HERE / name, self.root)
 
-    def call(self, *args):
-        return json.loads(subprocess.check_output(
+    def call(self, *args, expected_exit=0):
+        result = subprocess.run(
             ["eal", "--workspace", self.root, "--registry", self.root / "tools.toml", *args],
-            cwd=self.root, text=True,
-        ))
+            cwd=self.root, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, expected_exit, result.stderr or result.stdout)
+        return json.loads(result.stdout)
 
     def check_conditions(self, calibrated, available, *, measured=59, received=60,
                          recipient="duty engineer"):
@@ -37,7 +39,14 @@ class Cutoff(unittest.TestCase):
         receipt["value"].update(received_min=received, recipient=recipient)
         source.write_text(json.dumps(receipt))
 
-        collection = self.call("collect", "case.eal", "--context", "{}")
+        self.assert_decision(calibrated, available, recipient=recipient)
+
+    def assert_decision(self, calibrated, available, *, recipient="duty engineer",
+                        invalid=None, duplicate=False):
+        collection = self.call("collect", "case.eal", "--context", "{}",
+                               expected_exit=1 if duplicate else 0)
+        if duplicate:
+            self.assertIn("EAL_JSON_DUPLICATE", collection["records"][invalid]["error"]["message"])
 
         def assess(now):
             return self.call("reason", "case.eal", "--context", "{}",
@@ -45,7 +54,16 @@ class Cutoff(unittest.TestCase):
 
         result = assess("2020-01-01T10:05:00Z")
         self.assertTrue(result["valid"] and result["complete"])
-        self.assertEqual(result["evidence"]["reading"]["status"], "available")
+        if invalid:
+            affected = {
+                "reading": ("coverage", "within_window"),
+                "certificate": ("coverage",),
+                "receipt": ("within_window",),
+            }
+            for name in (invalid, *affected[invalid]):
+                self.assertEqual(result["evidence"][name]["status"], "unavailable", name)
+        else:
+            self.assertEqual(result["evidence"]["reading"]["status"], "available")
         if recipient != "duty engineer":
             # The times still match. The separate premise about the recipient fails.
             self.assertEqual(result["evidence"]["within_window"]["status"], "available")
@@ -63,6 +81,35 @@ class Cutoff(unittest.TestCase):
 
     def test_late_receipt(self):
         self.check_conditions(True, False, received=61)
+
+    def test_fractional_ticks_preserve_only_independent_findings(self):
+        for name, before, after, invalid, calibrated, available in (
+            ("delivery", "60", "60.000000000000001", "receipt", True, False),
+            ("instrument", "59", "59.000000000000001", "reading", False, False),
+            ("calibration", "55", "55.0", "certificate", False, True),
+            ("calibration", "59", "58.999999999999999", "certificate", False, True),
+        ):
+            with self.subTest(record=name, literal=after):
+                path = self.root / (name + ".json")
+                source = path.read_text()
+                # Write the literal before any floating-point parser sees it.
+                self.assertEqual(source.count(": " + before), 1)
+                path.write_text(source.replace(": " + before, ": " + after))
+                try:
+                    self.assert_decision(calibrated, available, invalid=invalid)
+                finally:
+                    path.write_text(source)
+
+    def test_duplicate_receipt_names_are_rejected_in_either_order(self):
+        path = self.root / "delivery.json"
+        source = path.read_text()
+        for first, last in ((60, 61), (61, 60)):
+            with self.subTest(last=last):
+                path.write_text(source.replace(
+                    '"received_min": 60',
+                    rf'"received_min": {first}, "received\u005fmin": {last}',
+                ))
+                self.assert_decision(True, False, invalid="receipt", duplicate=True)
 
     def test_different_recipient(self):
         self.check_conditions(True, False, recipient="observer")
