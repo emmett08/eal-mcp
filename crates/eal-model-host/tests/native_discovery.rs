@@ -62,7 +62,6 @@ async fn operator_server_and_scripted_finish() -> anyhow::Result<()> {
             execute(),
             json!({"finish":true}),
             json!({"finish":true}),
-            json!({"finish":true}),
             json!({"stop":"unavailable","question":"Where is the missing observation?","attempted":"Executed the repair case and reviewed its checks","blocker":"The source omits an operator requirement"}),
         ];
         let mut generator = ScriptGenerator::new(proposals.iter().map(ToString::to_string));
@@ -77,14 +76,163 @@ async fn operator_server_and_scripted_finish() -> anyhow::Result<()> {
         assert_eq!(report["calls"].as_array().unwrap().len(), 2);
         assert_eq!(
             report["attempts"].as_array().unwrap().len(),
-            if expected == "finished" { 3 } else { 5 }
+            if expected == "finished" { 3 } else { 4 }
         );
         assert_eq!(report["stop"], expected, "{report}");
         assert_eq!(
             report["calls"][1]["response"]["structuredContent"]["claim_status"],
             "supported"
         );
+        if expected == "unavailable" {
+            assert_eq!(report["handoff"]["model_report"], proposals[3]);
+            assert_eq!(
+                report["handoff"]["findings"]["undeclared_evidence"],
+                json!(["forgotten"])
+            );
+        } else {
+            assert!(report.get("handoff").is_none());
+        }
     }
+    session.close().await
+}
+
+#[tokio::test]
+#[ignore = "requires installed native companions and EAL_MODEL_NATIVE, see docs/local-model-host.md"]
+async fn withheld_trace_produces_a_handoff_and_a_fresh_run_can_finish() -> anyhow::Result<()> {
+    let (work, mut session, task) = fixture().await?;
+    let path = work.path().join("override.json");
+    let bytes = fs::read(&path)?;
+    fs::remove_file(&path)?;
+    let proposals = || {
+        ScriptGenerator::new(
+            std::iter::once(execute().to_string())
+                .chain(std::iter::repeat_n(json!({"finish":true}).to_string(), 4)),
+        )
+    };
+    let options = RunOptions::default();
+    let stalled = run_policy(&mut session, &task, &mut proposals(), &options).await?;
+    assert_eq!(stalled["stop"], "stalled");
+    assert!(stalled.get("accepted_review").is_none());
+    assert_eq!(stalled["attempts"].as_array().unwrap().len(), 4);
+    assert_eq!(stalled["calls"].as_array().unwrap().len(), 2);
+    let review = &stalled["calls"][1]["response"]["structuredContent"];
+    let handoff = &stalled["handoff"];
+    assert_eq!(handoff["origin"], "host");
+    assert_eq!(handoff["claim"], "repair");
+    assert_eq!(handoff.get("model_report"), Some(&Value::Null));
+    assert_eq!(
+        handoff["assessment"]["assessment_id"],
+        review["assessment_id"]
+    );
+    assert_eq!(handoff["collection_id"], review["collection_id"]);
+    assert_eq!(handoff["collection_call"], 0);
+    assert_eq!(handoff["review_call"], 1);
+    assert_eq!(handoff["checks"][1]["initiated_by"], "host");
+    assert_eq!(handoff["acquisition_failures"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        handoff["acquisition_failures"][0]["evidence_id"],
+        "override"
+    );
+    assert_eq!(
+        handoff["acquisition_failures"][0]["error_type"],
+        "FileNotFoundError"
+    );
+    let findings = &handoff["findings"];
+    for field in [
+        "undeclared_evidence",
+        "disconnected_evidence",
+        "unresolved_evidence",
+        "missing_provenance",
+        "inconclusive_reviews",
+        "unresolved_methods",
+    ] {
+        assert_eq!(findings[field], review[field], "{field}");
+    }
+    assert_eq!(
+        findings["unresolved_evidence"],
+        json!(["override", "wire_path"])
+    );
+    assert_eq!(findings["missing_provenance"], json!(["override"]));
+    assert_eq!(findings["evidence"]["override"]["tool"], "decision_trace");
+    assert_eq!(
+        findings["evidence"]["override"]["check_fields"],
+        json!(["used_override"])
+    );
+    assert_eq!(
+        findings["evidence"]["wire_path"]["check_fields"],
+        json!([
+            "used_override",
+            "selected_source",
+            "decoder_input",
+            "decoder_unit",
+            "applied_scale",
+            "decoded_ms"
+        ])
+    );
+    assert_eq!(
+        findings["evidence"]["wire_path"]["other_predicate_count"],
+        0
+    );
+    assert_eq!(
+        findings["evidence"]["wire_path"]["depends_on"],
+        json!(["override"])
+    );
+    assert_eq!(
+        findings["objections"]["bypass"]["premises"],
+        json!(["configured_delay"])
+    );
+    assert_eq!(findings["objections"]["bypass"]["status"], "inactive");
+    assert_eq!(findings["objections"]["bypass"]["affected"], true);
+    assert_eq!(
+        findings["assumptions"]["matching_builds"]["validation"],
+        "deployment"
+    );
+    assert_eq!(findings["reasoning"]["reproduce_delay"]["affected"], true);
+    assert_eq!(findings["arguments"]["verify_patch"]["affected"], true);
+    assert_eq!(
+        findings["affected_claims"],
+        json!(["attribution", "configured_delay", "diagnosis", "repair"])
+    );
+    assert_eq!(findings["claims"]["diagnosis"], "supported");
+    assert_eq!(findings["claims"]["attribution"], "unsupported");
+    assert_eq!(findings["claims"]["repair"], "unsupported");
+    let steps = handoff["next_steps"].as_array().unwrap();
+    let first = steps[0].as_str().unwrap().to_lowercase();
+    for term in ["override", "decision_trace", "obtain", "provenance"] {
+        assert!(first.contains(term), "{first}");
+    }
+    assert!(steps.iter().any(|step| {
+        let text = step.as_str().unwrap();
+        [
+            "wire_path",
+            "selected_source",
+            "decoder_input",
+            "decoder_unit",
+            "applied_scale",
+        ]
+        .iter()
+        .all(|field| text.contains(field))
+    }));
+    assert!(
+        steps
+            .iter()
+            .any(|step| step.as_str().unwrap().contains("review"))
+    );
+
+    // Same task and server, but the operator restores access and starts a new run.
+    fs::write(path, bytes)?;
+    let recovered = run_policy(&mut session, &task, &mut proposals(), &options).await?;
+    assert_eq!(recovered["stop"], "finished");
+    assert_eq!(recovered["accepted_review"]["claim_status"], "supported");
+    assert_ne!(
+        recovered["accepted_review"]["collection_id"],
+        handoff["collection_id"]
+    );
+    assert!(recovered.get("handoff").is_none());
+    assert_eq!(
+        recovered["review_summary"]["gap_counts"]["unresolved_evidence"],
+        0
+    );
     session.close().await
 }
 
@@ -204,5 +352,6 @@ async fn authorised_repeat_recovers_after_access_returns() -> anyhow::Result<()>
         second["assessment_id"]
     );
     assert_eq!(report["accepted_review"]["claim_status"], "supported");
+    assert!(report.get("handoff").is_none());
     session.close().await
 }

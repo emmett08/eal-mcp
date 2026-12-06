@@ -1,16 +1,18 @@
 //! Persistent official-SDK MCP execution with task-bound proposal admission.
 mod discovery;
+mod handoff;
 use crate::contract::{
     Catalogue, CompletionGuard, Generator, HostState, RunOptions, Session, SessionConfig,
     SessionError,
 };
 use crate::policy::{self, Action};
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use discovery::Discovery;
 use eal_mcp_client::{
     client::{self, ClientTarget, McpClient, StdioTarget},
     schema,
 };
+pub use handoff::failed_discovery_run;
 use rmcp::model::{CallToolRequestParams, CallToolResponse, PaginatedRequestParams};
 use serde_json::{Value, json};
 use std::{
@@ -30,6 +32,11 @@ pub struct NativeSession {
     pub discovery_pages: usize,
 }
 impl NativeSession {
+    /// Number of tool requests dispatched, including any with uncertain outcomes.
+    pub fn dispatch_count(&self) -> usize {
+        self.dispatched
+    }
+
     pub async fn connect(config: SessionConfig) -> Result<Self> {
         if config.timeout.is_zero() || config.timeout > Duration::from_secs(3600) {
             bail!("timeout must be positive and at most 3600 seconds");
@@ -37,8 +44,14 @@ impl NativeSession {
         if !(1..=16 * 1024 * 1024).contains(&config.max_result_bytes) {
             bail!("result byte bound must be between 1 and 16 MiB");
         }
-        let executable = config.executable.canonicalize()?;
-        let workspace = config.workspace.canonicalize()?;
+        let executable = config
+            .executable
+            .canonicalize()
+            .context("resolve the native executable")?;
+        let workspace = config
+            .workspace
+            .canonicalize()
+            .context("resolve the operator workspace")?;
         if !executable.is_file() || !workspace.is_dir() {
             bail!("executable must be a file and workspace a directory");
         }
@@ -52,7 +65,9 @@ impl NativeSession {
             "stdio".into(),
         ];
         if let Some(registry) = config.registry {
-            let path = registry.canonicalize()?;
+            let path = registry
+                .canonicalize()
+                .context("resolve the tool registry")?;
             if !path.is_file() {
                 bail!("registry must be an existing file");
             }
@@ -398,7 +413,8 @@ pub async fn run_policy<S: Session, G: Generator>(
     let mut completed_calls = BTreeSet::new();
     let mut stop = "step_limit".to_owned();
     let mut fresh_assessment = None;
-    let mut handoff = None;
+    let mut model_report = None;
+    let mut refused_finish = false;
     let mut last: Option<Value> = None;
     let mut input_tokens = 0usize;
     let mut output_tokens = 0usize;
@@ -432,6 +448,7 @@ pub async fn run_policy<S: Session, G: Generator>(
         } else {
             policy::decode_action(&generation.text, visible_tools, &state)
         };
+        let proposes_finish = review_required && matches!(&action, Ok(Action::Finish { .. }));
         // An early finish can spend this step on the required read-only review.
         // Keep the original proposal and use the same catalogue, task bindings,
         // duplicate suppression and transport handling as an explicit request.
@@ -486,7 +503,7 @@ pub async fn run_policy<S: Session, G: Generator>(
             }
             Ok(Action::Stop { proposal, reason }) => {
                 if review_required {
-                    handoff = Some(proposal.clone());
+                    model_report = Some(proposal.clone());
                 }
                 attempt["action"] = proposal;
                 stop = reason;
@@ -543,6 +560,7 @@ pub async fn run_policy<S: Session, G: Generator>(
                                 discovery.record(&tool, &identity, result, &mut state);
                                 if tool == "eal_review_discovery" {
                                     discovery.record_review(
+                                        calls.len(),
                                         &arguments,
                                         result,
                                         &state,
@@ -582,6 +600,9 @@ pub async fn run_policy<S: Session, G: Generator>(
                                 discovery.record(&tool, &identity, None, &mut state);
                             }
                             uncertain_dispatches += 1;
+                            if review_required {
+                                attempt["uncertain_tool"] = json!(tool);
+                            }
                             attempt["error"] = error.into();
                             stop = "transport_error".into();
                             attempts.push(attempt);
@@ -591,15 +612,24 @@ pub async fn run_policy<S: Session, G: Generator>(
                 }
             }
         };
+        let refused = proposes_finish && admission_error.is_some();
         if let Some(error) = admission_error {
             attempt["error"] = error.clone().into();
             history.push(json!({"admission_error":error}));
         }
         attempts.push(attempt);
+        // A permitted finish already returned above. One refusal gives the
+        // model a turn to change its proposal after seeing the explanation.
+        if refused && refused_finish {
+            stop = "stalled".into();
+            break;
+        }
+        refused_finish = refused;
     }
     let state_ids: HostState = state
-        .into_iter()
+        .iter()
         .filter(|(key, _)| key.ends_with("_id"))
+        .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
     let mut report = json!({"schema":"eal.tool-use-run/1","task_id":task.get("id"),"allowed_tools":tools.keys().collect::<Vec<_>>(),
         "stop":stop,"attempts":attempts,"calls":calls,"state_ids":state_ids,
@@ -611,14 +641,13 @@ pub async fn run_policy<S: Session, G: Generator>(
         report["host_variant"]["requires_discovery_review"] = json!(true);
         report["host_variant"]["canonical_call_identity"] = json!(true);
         report["host_variant"]["allow_discovery_retry"] = json!(allow_retry);
-        if let Some(feedback) = discovery.review_feedback {
-            report["review_summary"] = feedback;
+        if let Some(feedback) = &discovery.review_feedback {
+            report["review_summary"] = feedback.clone();
         }
         if stop == "finished" {
             report["accepted_review"] = json!(discovery.accepted);
-        }
-        if let Some(handoff) = handoff {
-            report["handoff"] = handoff;
+        } else {
+            report["handoff"] = handoff::build(task, &state, &report, &discovery, model_report);
         }
     }
     if options.evidence_guided {

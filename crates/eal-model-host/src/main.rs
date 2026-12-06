@@ -5,7 +5,7 @@ use clap::{Args, Parser, Subcommand};
 use eal_model_host::{
     bundle,
     contract::{Generator, RunOptions, SessionConfig},
-    host::{NativeSession, run_policy},
+    host::{NativeSession, failed_discovery_run, run_policy},
     model::{LoadOptions, QwenGenerator},
 };
 use serde_json::{Value, json};
@@ -158,7 +158,7 @@ fn validate_generation_limit(value: usize) -> Result<()> {
     Ok(())
 }
 
-async fn run(args: RunArgs) -> Result<()> {
+fn validate_run(args: &RunArgs, task: &Value) -> Result<()> {
     ensure!(
         (1..=32).contains(&args.max_steps),
         "max-steps must be between 1 and 32"
@@ -168,27 +168,43 @@ async fn run(args: RunArgs) -> Result<()> {
         args.timeout_secs.is_finite() && args.timeout_secs > 0.0 && args.timeout_secs <= 3600.0,
         "timeout-secs must be positive, finite and at most 3600"
     );
-    let task = read_json(&args.task)?;
     ensure!(
         task["request"].is_string() && task["state"].is_object(),
         "task requires a request string and a state object"
     );
+    Ok(())
+}
+
+async fn run(args: RunArgs) -> Result<()> {
+    let task = read_json(&args.task)?;
+    let discovery = task["requires_discovery_review"] == true;
+    let validation = validate_run(&args, &task);
+    // A readable discovery request needs a handover even on setup failure.
+    // Preserve ordinary tasks' behaviour of rejecting invalid input before reserving output.
+    if !discovery && let Err(error) = validation {
+        return Err(error);
+    }
     let output = reserve_output(&args.output)?;
     let started = Instant::now();
+    let mut stage = "validate_task";
     let mut report = json!({"schema":"eal.local-model-run/1","configuration":args.model.configuration(),
         "max_steps":args.max_steps,"max_new_tokens":args.max_new_tokens,"evidence_guided":args.evidence_guided});
     let result: Result<()> = async {
+        validation?;
+        stage = "load_model";
         let mut generator = args.model.load()?;
         report["bundle"] = generator.bundle_identity().clone();
         report["model_load_seconds"] = json!(generator.load_seconds);
         report["configuration"]["repetition_penalty"] =
             json!(generator.effective_repetition_penalty());
+        stage = "prepare_workspace";
         fs::create_dir_all(&args.workspace)
             .with_context(|| format!("create operator workspace {}", args.workspace.display()))?;
         let mut config = SessionConfig::new(args.native_executable, args.workspace);
         config.registry = args.registry;
         config.known_entries = args.known_entry;
         config.timeout = Duration::try_from_secs_f64(args.timeout_secs)?;
+        stage = "connect_session";
         let mut session = NativeSession::connect(config).await?;
         report["initialization"] = session.initialization.clone();
         report["catalogue"] = json!(session.tools);
@@ -204,6 +220,14 @@ async fn run(args: RunArgs) -> Result<()> {
         match run_result {
             Ok(run) => report["run"] = run,
             Err(error) => {
+                if discovery {
+                    report["run"] = failed_discovery_run(
+                        &task,
+                        "policy_error",
+                        "run_policy",
+                        session.dispatch_count(),
+                    );
+                }
                 if let Err(close_error) = close_result {
                     report["close_error"] = json!(close_error.to_string());
                 }
@@ -221,6 +245,9 @@ async fn run(args: RunArgs) -> Result<()> {
     report["status"] = json!(if result.is_ok() { "recorded" } else { "failed" });
     if let Err(error) = &result {
         report["error"] = json!(format!("{error:#}"));
+        if discovery && report.get("run").is_none() {
+            report["run"] = failed_discovery_run(&task, "setup_error", stage, 0);
+        }
     }
     let stop = report["run"]["stop"].clone();
     retain_output(output, &report)?;

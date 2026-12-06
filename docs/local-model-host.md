@@ -162,10 +162,10 @@ manifest.
 
 The `eal.local-model-run/1` output retains verified bundle identities,
 configuration, initialisation, catalogue and the nested `run` trace.
-The outer status describes trace capture. Runtime, model and close errors retain
-a failed result and return a nonzero exit status. A recorded policy run can
-reach its step limit or retain a transport error, so inspect `run.stop`, admission
-errors and each native response under
+The outer status describes trace capture. Setup, policy and close errors
+can give a failed result and a nonzero exit status. A recorded policy run can
+reach its step limit or retain a generation or transport error. Inspect
+`run.stop`, admission errors and each native response under
 `run.calls[].response.structuredContent`. A `finished` policy run records
 the model’s finish decision. Determine operation completion from the actual
 native calls and responses. For assessment requests, interpret the native
@@ -208,9 +208,9 @@ jq '.run | {stop, accepted_review, review_summary, handoff,
 ```
 
 To test the missing observation, repeat the commands from `run=$(mktemp …)`
-in a fresh directory and move `"$run/override.json"` aside after copying
-the fixtures. Check that the host withholds completion. A model may exhaust
-its steps instead of explaining the obstruction.
+in a fresh directory. After copying the fixtures and before starting the host,
+run `mv "$run/override.json" "$run/withheld"`. Check that the host withholds
+completion and records a [handover](#resume-an-unfinished-investigation).
 
 The operator chooses the minimum external observations independently of the
 argument. Include the evidence IDs for the actual inputs. Here the EAL
@@ -242,8 +242,12 @@ step on the read-only review when the tool is available. It uses the operator's
 claim and checks. The trace keeps the original proposal, records the request
 in `attempts[].host_action` and marks the call with `initiated_by: "host"`.
 The model receives the result and must decide again. A review on the final
-step leaves the run at `step_limit`. Repeating `finish` with open gaps
-keeps those gaps visible without dispatching another review.
+step leaves the run at `step_limit`. If the host refuses a subsequent
+`finish`, the model receives feedback while steps remain. Two consecutive
+refusals of `finish` end a discovery run with `stalled`. The host counts
+a dispatched automatic review as a review step. If admission prevents
+that dispatch, the request to finish counts as a refusal. A different
+proposal breaks the sequence.
 
 The host accepts `finish` only after reviewing an assessment made in this run.
 It checks the full server responses for matching collection, assessment, source
@@ -253,7 +257,7 @@ required evidence. Computation must be complete, coverage must be
 reopens the investigation. On success, `run.accepted_review` identifies the
 review the host accepted. A subsequent lookup can occupy `run.last_result`.
 
-### Restore access or hand the investigation back
+### Restore access
 
 Set `allow_discovery_retry` to true only when all collectors involved can
 safely run again. The host then permits one model-requested repeat of the
@@ -268,25 +272,71 @@ evidence IDs leaves a request equivalent. Different tools or selections can
 invoke the same collector. Restrict `allowed_tools` as above when this matters.
 Start a new task if a further attempt needs fresh operator approval.
 
-A discovery stop records a handover in `run.handoff`. For example, an agent
-that lacks the trace can return
+### Resume an unfinished investigation
+
+When a discovery run ends without `finished`, the host constructs
+`run.handoff` from the task and the retained trace. This costs no model
+step or tool call. Read the following fields together.
+
+| Field in `run.handoff` | How to use it |
+| --- | --- |
+| `operator_request`, `required_evidence` | Check the original question and the minimum observations the operator required, even if the first model call failed. |
+| `question`, `claim`, `stop`, `blocker` | Identify the investigation and why it ended. A step limit can interrupt even a covered review before the model requests completion. |
+| `attempted`, `checks` | Follow the tool replies in `run.calls`. Check rejected proposals and uncertain requests in `run.attempts`. |
+| `collection_id`, `collection_origin`, `assessment` | Distinguish a collection supplied at the start (`supplied`) from one obtained during the run (`run`). Check which assessment still applies. |
+| `records`, `acquisition_failures` | Inspect the latest applicable collection returned in this run. A successful call can contain a failed observation. Empty lists alone cannot establish success. |
+| `findings` | Inspect the gaps, dependencies and claim statuses from the matching current review. A null value means no such review is available. |
+| `next_steps` | Decide which suggested checks are relevant and authorised. After an uncertain dispatch, establish what ran and what changed before considering a repeat. |
+| `model_report` | Check the model's account independently. This field is null unless the model supplied an explicit stop. |
+
+If `request_omitted` is true, read the original task for the full request.
+Check `required_evidence_omitted`, `records_omitted`,
+`acquisition_failures_omitted` and
+`findings.omitted` for counts. Where present, `collection_call` and
+`review_call` index the full replies in `run.calls`, counting from zero.
+If you previously read the model's proposal directly from `run.handoff`,
+read `run.handoff.model_report` for that proposal. For example, the model
+can return the following stop.
 
 ```json
 {
   "stop": "unavailable",
   "question": "Which conversion supplied the delay for T17?",
-  "attempted": "Executed the repair case and reviewed the missing trace.",
-  "blocker": "Restore access to the T17 decision trace and check the decoder unit and scale."
+  "attempted": "Executed the repair case. The review found no usable decision trace.",
+  "blocker": "Obtain the T17 decision trace and check the selected source, decoder unit and scale."
 }
 ```
 
-Use the same fields for `failed`. Check the account against `run.calls`.
-The host requires non-empty descriptions but cannot establish their truth.
-Step exhaustion and transport errors have distinct stop reasons. The model
-sees bounded summaries of gaps and affected inferences. When the current
-assessment has a review, `run.review_summary` retains the latest summary
-even if the model exhausts its steps without a handover. Inspect the full
-review in `run.calls[].response.structuredContent` for omitted details.
+Use the same fields for `failed`. The host requires non-empty descriptions.
+The model sees a short summary of the review. The host derives the handover
+from the full matching reply even if the model never proposes a stop.
+
+In the missing-file example, inspect the result after execution and review.
+
+```sh
+jq '.run.handoff | {acquisition_failures, next_steps,
+     claims: .findings.claims, trace: .findings.evidence.override,
+     path: .findings.evidence.wire_path, rival: .findings.objections.bypass}' "$run/run.json"
+```
+
+The collector `decision_trace` could not read `override`. The calculation
+`wire_path` depends on that same observation. The replay still supports
+`diagnosis` as a candidate. The missing selection leaves the configured
+delay possible, so `attribution` and `repair` lack support. Restore the
+fixture with `mv "$run/withheld" "$run/override.json"` and repeat the host
+command in the same workspace with `--output "$run/recovered.json"`.
+Check the new collection ID, review and claim status.
+
+For staged work, an applicable retained collection can instead supply
+`state.collection_id` in a new task in the same workspace. Allow
+`eal_reason` and `eal_review_discovery`. Check observation age and scope
+before reuse. A new review must refer to the new run's assessment.
+
+If the CLI can read a discovery task and write a fresh output file, it also
+records a handover for `setup_error` and `policy_error`. Inspect the outer `error`.
+A policy failure can leave a dispatch count without a complete call trace.
+The CLI refuses to overwrite an earlier file. An unreadable task or a failed
+output write can prevent a report.
 
 A finished investigation can yield a contested or unsupported claim. Inspect
 the actual review response before reporting the result. The [example host

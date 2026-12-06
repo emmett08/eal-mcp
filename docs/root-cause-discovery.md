@@ -144,6 +144,13 @@ expected repository, deployed revision and path. Require the returned identity
 where available. A file fixture and a live repository query can both yield a
 receipt. The operator must establish which one the investigation needs.
 
+For each evidence declaration, `check_fields` names the paths tested by
+direct comparisons. Read the EAL source for the operators, expected values
+and any further predicates counted in `other_predicate_count`. For example,
+the T17 trace must distinguish a configured delay from the decoded value.
+If the scheduler selected the decoded value, inspect the input, unit, scale
+and result to distinguish a unit error from additional scaling.
+
 For example, a trial count can fall below a required threshold. That comparison
 has a definite result. If the count is missing, the method cannot make the
 comparison. Both cases can leave a rival unsupported. Inspect the argument's
@@ -184,6 +191,26 @@ observation could still change that conclusion or the repair, pursue it. When
 available tests cannot discriminate, report the surviving explanations or their
 shared consequence. A reversible mitigation may be justified while the cause
 remains open. A repair recommendation needs its own evidence.
+
+### Hand over an open question
+
+The [local host handover](local-model-host.md#resume-an-unfinished-investigation)
+records why discovery stopped and what another investigator can check.
+When a current review is available, `run.handoff.findings` follows gaps
+through dependencies, including objections. An affected claim may retain
+support through another argument. Inspect its status and the affected
+route before deciding what the gap changes. In T17 a missing trace leaves
+the configured-delay objection inactive. The replay can still support the
+decoder error as a candidate while attribution and repair remain open.
+
+Check the host's suggestions and any separate model account against the
+original observations. Look again for missing upstream dependencies,
+assumptions and rivals. The host can trace only the relationships declared
+in the argument. Record new ones and revise the independent checks before
+resuming. Preserve the earlier trace so the next investigator can identify
+which observation or change in the argument altered the conclusion.
+
+### Evaluate the stopping rule
 
 To measure the effect on agents, hold cases, evidence access and budgets fixed.
 Compare prose, the same obligations in EAL, and EAL with a host that requires

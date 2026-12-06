@@ -82,7 +82,16 @@ impl ReasoningService {
                 inconclusive_reviews.push(id);
             }
             let parents: BTreeSet<_> = declaration.bindings.iter().map(|b| &b.evidence).collect();
+            // Name fields the investigator can inspect even when acquisition
+            // failed. Expressions need the full declaration for interpretation.
+            let fields: Vec<_> = declaration
+                .predicates
+                .iter()
+                .filter(|p| p.expression.is_none() && !p.path.is_empty())
+                .map(|p| &p.path)
+                .collect();
             evidence.insert(id, json!({
+                "check_fields":fields, "other_predicate_count":declaration.predicates.len() - fields.len(),
                 "requirements":requirements, "availability_issues":entry.get("availability_issues"),
                 "depends_on":parents, "tool":declaration.tool,
                 "provenance":provenance, "review_verdict":verdict

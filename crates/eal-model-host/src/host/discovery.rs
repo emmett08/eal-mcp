@@ -8,7 +8,8 @@ use std::collections::BTreeSet;
 #[derive(Default)]
 pub(super) struct Discovery {
     collected_source: Option<Value>,
-    assessment: Option<Value>,
+    pub(super) assessment: Option<Value>,
+    pub(super) review_call: Option<usize>,
     pub accepted: Option<Value>,
     pub review_feedback: Option<Value>,
     retry_remaining: bool,
@@ -121,6 +122,7 @@ impl Discovery {
         let result = result.unwrap_or(&Value::Null);
         if acquires(tool) || tool == "eal_reason" {
             self.review_feedback = None;
+            self.review_call = None;
         }
         if acquires(tool) {
             self.assessment = None;
@@ -197,6 +199,7 @@ impl Discovery {
 
     pub fn record_review(
         &mut self,
+        call_index: usize,
         args: &Value,
         result: Option<&Value>,
         state: &HostState,
@@ -215,8 +218,10 @@ impl Discovery {
             return;
         };
         self.accepted = None;
+        self.review_call = None;
         if let Some(review) = result {
             if matches_assessment(identity, args, review, state) {
+                self.review_call = Some(call_index);
                 if review["assessment_complete"] == true && review["evidence_coverage"] == "covered"
                 {
                     let mut accepted = identity.clone();
