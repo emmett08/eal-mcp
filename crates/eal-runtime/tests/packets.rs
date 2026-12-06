@@ -187,7 +187,19 @@ fn byte_limited_handover_retains_scoped_statements_and_their_qualifications() {
 fn byte_limit_counts_wire_numbers_and_keeps_selected_status_when_meaning_will_not_fit() {
     let mut assessment = assessment();
     let long_number: Value = serde_json::from_str(&format!("1.{}", "0".repeat(4200))).unwrap();
-    assessment["claims"]["pressure"]["proposition"] = json!({"result":{"expected":long_number}});
+    // Supply a representable comparison. Missing fields trigger a semantic
+    // omission before the byte budget is applied.
+    assessment["claims"]["pressure"]["proposition"] = json!({
+        "unit":"Pa", "result":{"path":"pressure","operator":">=","expected":long_number}
+    });
+    let full = AssessmentPacketBuilder::new(PacketLimits::default(), None)
+        .unwrap()
+        .build(&assessment, None, None)
+        .unwrap();
+    assert_eq!(
+        full["claims"]["pressure"]["typed_result"]["expected"],
+        long_number
+    );
     let limits = PacketLimits {
         max_bytes: 4096,
         ..Default::default()
