@@ -90,10 +90,17 @@ observation can leave the same predicate unresolved. A method can also stop
 before producing a result. The [packet contract](packets.md) carries those
 separate states into smaller model contexts.
 
-Complete assessments use packet/2. An incomplete assessment uses packet/3 with
-both global and per-claim completeness qualifications. The small navigation
-fallback retains these fields even when it drops method details. Consumers check
-version and qualifier consistency before using a packet.
+Packet version 4 always records computational completion in `complete`.
+An incomplete assessment also qualifies each selected claim. The small
+navigation fallback retains these fields even when it drops method details.
+`summary_complete` records whether the packet retained every eligible detail
+of the selected view. A count limit on an individual method or dependency list
+can make the summary incomplete even when the whole packet fits its byte limit.
+
+Method requirements retain their order and distinguish a failed comparison
+from one that could not be evaluated. Consumers check version and qualifier
+consistency before using a packet. For older packets, model context treats
+a false method flag without evidence of comparability as unresolved.
 
 Availability omissions also matter. If a packet reports that it omitted any
 availability issues, its unavailable entries remain unresolved because the

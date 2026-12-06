@@ -339,6 +339,7 @@
       }
     },
     "claim_status": {
+      "description": "Current exports derive this status from the selected query and supplied EAL goal scope. It is null when the exporter lacks the goal mapping or scope. Older exports could copy a supplied value.",
       "anyOf": [
         {
           "enum": [
@@ -354,6 +355,7 @@
       ]
     },
     "authored_claim_status": {
+      "description": "Caller-supplied ordinary EAL assessment, independent of the formal query. Its out_of_scope value also indicates the supplied scope.",
       "anyOf": [
         {
           "enum": [

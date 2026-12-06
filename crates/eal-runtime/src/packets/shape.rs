@@ -1,9 +1,6 @@
 use eal_core::ExecutionLimits;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
-pub(super) fn mapping(value: Option<&Value>) -> Option<&Map<String, Value>> {
-    value.and_then(Value::as_object)
-}
 pub(crate) fn identifier(value: &Value) -> Result<String, String> {
     let valid = value.as_str().filter(|s| {
         !s.is_empty()

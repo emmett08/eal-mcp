@@ -18,6 +18,8 @@ evidence policy {
   require dossier > ""
   require scope.mode == "all" or scope.mode == "blocks"
   require scope.trace > "" and scope.route > ""
+  // Typed equality distinguishes integer remainder 0 from floating 0.0.
+  require equal(scope.change_s % 1, 0) and equal(scope.cutoff_s % 1, 0)
   require scope.change_s >= 0 and scope.cutoff_s >= scope.change_s
 }
 evidence journal {
@@ -27,7 +29,7 @@ evidence journal {
   max_age 86400
   input {}
   require dossier > ""
-  require complete_through_s >= 0
+  require equal(complete_through_s % 1, 0) and complete_through_s >= 0
 }
 evidence same_window {
   kind calculation
@@ -37,8 +39,10 @@ evidence same_window {
   bind "/policy" from policy ""
   bind "/journal_id" from journal "/dossier"
   bind "/through" from journal "/complete_through_s"
-  derive object("covered", policy.dossier == journal_id and through >= policy.scope.cutoff_s)
-  require covered
+  derive object("same_dossier", policy.dossier == journal_id, "through", through, "cutoff", policy.scope.cutoff_s)
+  require same_dossier
+  require equal(through % 1, 0) and equal(cutoff % 1, 0)
+  require through >= cutoff
 }
 reasoning checked {
   method "structured/1"
@@ -54,7 +58,7 @@ claim keep_open {
 }
 claim disposition {
   environment replay
-  statement "The recorded lookup disposition is determined for this journal. Request and reply observations do not identify a cause of recovery."
+  statement "The supplied journal supports a decision to close the lookup check or keep it open under the stated policy."
 }
 argument accept = [premises close_check] via checked => disposition
 argument defer = [premises keep_open] via checked => disposition
@@ -69,17 +73,21 @@ pattern classify(row: evidence, policy_source: evidence, env: environment, rule:
     input {"row":null,"scope":null}
     bind "/row" from row ""
     bind "/scope" from policy_source "/scope"
-    derive object("eligible", row.mode == scope.mode and row.route == scope.route and row.requested_trace == scope.trace and row.request_s > scope.change_s and row.reply_s <= scope.cutoff_s and row.http_status == 200 and equal(row.returned_trace, scope.trace))
-    require true
+    derive object("row", row, "scope", scope, "eligible", row.mode == scope.mode and row.route == scope.route and row.requested_trace == scope.trace and row.request_s > scope.change_s and row.reply_s <= scope.cutoff_s and row.http_status == 200 and equal(row.returned_trace, scope.trace))
+    require equal(row.request_s % 1, 0) and equal(row.reply_s % 1, 0)
+    require equal(scope.change_s % 1, 0) and equal(scope.cutoff_s % 1, 0)
+    require equal(row.http_status % 1, 0)
   }
-  evidence qualifies {
+  // The flag records which way the comparison went. Its binding copies
+  // only a value, so both decision routes also require the comparison.
+  evidence positive_flag {
     kind calculation
     environment env
     max_age 86400
-    input {"result":null}
-    bind "/result" from comparison ""
-    derive result
+    input {"flag":null}
+    bind "/flag" from comparison "/eligible"
+    derive object("eligible", flag)
     require eligible
   }
-  argument witness_route = [evidence row, qualifies, premises admitted] via rule => witness
+  argument witness_route = [evidence row, comparison, positive_flag, premises admitted] via rule => witness
 }

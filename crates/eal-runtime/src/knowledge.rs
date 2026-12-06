@@ -97,7 +97,7 @@ impl ModelContextAdapter {
         )?)
         .map_err(|e| e.to_string())?;
         Ok(
-            json!({"schema":"EAL/model-context/2","assessment":assessment,"context":context,
+            json!({"schema":"EAL/model-context/3","assessment":assessment,"context":context,
             "messages":[{"role":"system","content":format!("{CONTEXT_INSTRUCTION}{compact}")},{"role":"user","content":question}]}),
         )
     }

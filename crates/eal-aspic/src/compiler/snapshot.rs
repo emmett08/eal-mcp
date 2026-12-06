@@ -14,6 +14,64 @@ fn execution_error(error: AspicError) -> AspicError {
     }
 }
 
+/// Keep the explicit method and viewer schemas stable. The compiled report
+/// supplies the inputs to a reciprocal comparison, even for a blocked attack.
+/// Executions in a separate worker return the arguments in construction order.
+fn preference_basis(formal: &Value) -> Result<Value, AspicError> {
+    use crate::solver::LastLinks;
+
+    let policy = &formal["preference"];
+    let mut links = BTreeMap::new();
+    if policy != "minimum_rank" {
+        for argument in formal["arguments"]
+            .as_array()
+            .ok_or("Missing formal arguments")?
+        {
+            let id = argument["id"].as_str().ok_or("Missing argument ID")?;
+            let (ordinary, defeasible) = match argument["top"].as_str() {
+                Some("ordinary") => (argument["conclusion"].as_str(), None),
+                Some("defeasible") => {
+                    let rule = argument["rule_id"]
+                        .as_str()
+                        .ok_or("Missing defeasible rule ID")?;
+                    (None, Some(rule))
+                }
+                _ => (None, None),
+            };
+            let children = argument["direct_subarguments"]
+                .as_array()
+                .ok_or("Missing direct subarguments")?
+                .iter()
+                .map(|child| {
+                    child
+                        .as_str()
+                        .and_then(|key| links.get(key))
+                        .ok_or("Expected an earlier direct subargument")
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let basis = LastLinks::collect(ordinary, defeasible, children);
+            // Every reported element comes from this argument or one of
+            // its subarguments. Bound expansion even for malformed worker data.
+            let bound = argument["subarguments"]
+                .as_array()
+                .ok_or("Missing subarguments")?
+                .len()
+                + 1;
+            if basis.last_rule_ids.len() + basis.ordinary_atoms.len() > bound {
+                return Err("Last links exceed the reported argument structure".into());
+            }
+            if links.insert(id, basis).is_some() {
+                return Err("Repeated formal argument ID".into());
+            }
+        }
+    }
+    Ok(json!({
+        "policy": policy,
+        "uses_numeric_ranks": policy != "last_link_partial",
+        "last_links": links
+    }))
+}
+
 /// Immutable, checked observation snapshot. Detached JSON getters cannot alter
 /// the private provenance proof. There is no unchecked public constructor or
 /// deserializer for independently supplied formal theories and source maps.
@@ -71,6 +129,8 @@ impl CompiledTheory {
                 || mapping["goal"]["atom"] != self.theory["goal"]
                 || mapping["claims"][goal]["atom"] != self.theory["goal"]
                 || self.assessment["claims"].get(goal).is_none()
+                || mapping["goal"]["in_scope"]
+                    != (self.assessment["claims"][goal]["status"] != "out_of_scope")
                 || [
                     "source_digest",
                     "assessed_at",
@@ -149,16 +209,13 @@ impl CompiledTheory {
                 errors.join("; ")
             )));
         }
-        let mut by_rule: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+        let mut by_rule: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
         for argument in formal["arguments"]
             .as_array()
             .ok_or_else(|| AspicError::Invalid("ASPIC result has no arguments".into()))?
         {
             if let Some(rule) = argument["rule_id"].as_str() {
-                by_rule
-                    .entry(rule.into())
-                    .or_default()
-                    .push(argument["label"].clone());
+                by_rule.entry(rule).or_default().push(argument);
             }
         }
         let mut routes = json!({});
@@ -169,34 +226,43 @@ impl CompiledTheory {
             let rule = origin["rule_id"].as_str().ok_or_else(|| {
                 AspicError::Invalid("Compiled argument has no rule identity".into())
             })?;
-            let labels = by_rule.get(rule).cloned().unwrap_or_default();
-            let status = if labels.iter().any(|v| v == "in") {
+            let arguments = by_rule.remove(rule).unwrap_or_default();
+            let labels: Vec<_> = arguments.iter().map(|a| &a["label"]).collect();
+            let ids: Vec<_> = arguments.iter().map(|a| &a["id"]).collect();
+            let status = if arguments.iter().any(|a| a["label"] == "in") {
                 "accepted"
-            } else if labels.iter().any(|v| v == "undecided") {
+            } else if arguments.iter().any(|a| a["label"] == "undecided") {
                 "undecided"
             } else if labels.is_empty() {
                 "unconstructed"
             } else {
                 "rejected"
             };
-            routes[name] =
-                json!({"labels":labels,"status":status,"rule_id":rule,"emitted":origin["emitted"]});
+            routes[name] = json!({
+                "label_semantics": "grounded",
+                "argument_ids": ids,
+                "labels": labels,
+                "status": status,
+                "rule_id": rule,
+                "emitted": origin["emitted"]
+            });
         }
         let claim = self.source_map["goal"]["claim"]
             .as_str()
             .ok_or_else(|| AspicError::Invalid("Compiled goal has no claim identity".into()))?;
-        let claim_status = if self.assessment["claims"][claim]["status"] == "out_of_scope" {
-            "out_of_scope"
-        } else {
-            match formal["query_status"].as_str() {
-                Some("accepted") => "supported",
-                Some("rejected" | "undecided") => "contested",
-                _ => "unsupported",
-            }
-        };
-        Ok(
-            json!({"profile":PROFILE,"formal":formal,"routes":routes,"claim":claim,"claim_status":claim_status,"source_map":self.source_map}),
-        )
+        let claim_status = projected_status(
+            self.assessment["claims"][claim]["status"] != "out_of_scope",
+            &formal["query_status"],
+        )?;
+        Ok(json!({
+            "profile": PROFILE,
+            "formal": formal,
+            "preference_basis": preference_basis(&formal)?,
+            "routes": routes,
+            "claim": claim,
+            "claim_status": claim_status,
+            "source_map": self.source_map
+        }))
     }
     pub fn to_dict(&self) -> Result<Value, AspicError> {
         self.to_dict_with_executor(&crate::solver::solve_aspic)
@@ -206,13 +272,17 @@ impl CompiledTheory {
         executor: &dyn Fn(&Value, &ExecutionLimits) -> Result<Value, AspicError>,
     ) -> Result<Value, AspicError> {
         self.checked()?;
-        let projected = self.solve_checked_with_executor(executor)?;
+        let mut projected = self.solve_checked_with_executor(executor)?;
         let claim = projected["claim"]
             .as_str()
             .ok_or_else(|| AspicError::Invalid("Compiled result has no goal".into()))?;
-        Ok(
-            json!({"profile":PROFILE,"theory":self.theory,"source_map":self.source_map,"diagnostics":[],"formal":projected["formal"],"routes":projected["routes"],"claim":claim,"claim_status":projected["claim_status"],"authored_claim_status":self.assessment["claims"][claim]["status"],"source_digest":self.source_map["source_digest"],"snapshot_digest":self.source_map["snapshot_digest"]}),
-        )
+        let authored = self.assessment["claims"][claim]["status"].clone();
+        projected["authored_claim_status"] = authored;
+        projected["theory"] = self.theory.clone();
+        projected["diagnostics"] = json!([]);
+        projected["source_digest"] = self.source_map["source_digest"].clone();
+        projected["snapshot_digest"] = self.source_map["snapshot_digest"].clone();
+        Ok(projected)
     }
 }
 

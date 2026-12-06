@@ -187,7 +187,19 @@ fn byte_limited_handover_retains_scoped_statements_and_their_qualifications() {
 fn byte_limit_counts_wire_numbers_and_keeps_selected_status_when_meaning_will_not_fit() {
     let mut assessment = assessment();
     let long_number: Value = serde_json::from_str(&format!("1.{}", "0".repeat(4200))).unwrap();
-    assessment["claims"]["pressure"]["proposition"] = json!({"result":{"expected":long_number}});
+    // Supply a representable comparison. Missing fields trigger a semantic
+    // omission before the byte budget is applied.
+    assessment["claims"]["pressure"]["proposition"] = json!({
+        "unit":"Pa", "result":{"path":"pressure","operator":">=","expected":long_number}
+    });
+    let full = AssessmentPacketBuilder::new(PacketLimits::default(), None)
+        .unwrap()
+        .build(&assessment, None, None)
+        .unwrap();
+    assert_eq!(
+        full["claims"]["pressure"]["typed_result"]["expected"],
+        long_number
+    );
     let limits = PacketLimits {
         max_bytes: 4096,
         ..Default::default()
@@ -390,7 +402,7 @@ fn exhausted_native_assessment_preserves_incomplete_through_packet_context_and_f
     let builder =
         AssessmentPacketBuilder::new(PacketLimits::default(), Some(registry.clone())).unwrap();
     let packet = builder.build(&assessment, None, None).unwrap();
-    assert_eq!(packet["schema"], "EAL/assessment-packet/3");
+    assert_eq!(packet["schema"], "EAL/assessment-packet/4");
     assert_eq!(packet["complete"], false);
     assert_eq!(
         packet["claims"]["bounded_result"]["assessment_complete"],
@@ -460,4 +472,311 @@ fn exhausted_native_assessment_preserves_incomplete_through_packet_context_and_f
         ModelContextBuilder::new().build(&wrap(small)).unwrap()["complete"],
         false
     );
+}
+
+fn model_projection(packet: &Value) -> Result<Value, String> {
+    eal_runtime::model_context::ModelContextBuilder::new().build(&json!({
+        "assessment_id":"stored", "assessed_at":"2026-10-24T12:00:00Z",
+        "claim":"pressure", "status":"contested", "packet":packet
+    }))
+}
+
+#[test]
+fn older_assessments_preserve_order_and_do_not_turn_an_unknown_test_into_a_negative() {
+    let mut input = assessment();
+    input["arguments"]["experiment"]["reasoning_result"]["predicates"] = json!([
+        {"holds":true}, {"holds":false,"reason":"PRIVATE_observation"},
+        {"comparable":false}, {"holds":false,"comparable":true}
+    ]);
+    let packet = AssessmentPacketBuilder::default()
+        .build(&input, None, None)
+        .unwrap();
+    assert_eq!(packet["schema"], "EAL/assessment-packet/4");
+    assert!(!packet.to_string().contains("PRIVATE_observation"));
+    let context = model_projection(&packet).unwrap();
+    assert_eq!(
+        context["arguments"]["experiment"]["method_result"]["require_results"],
+        json!(["met", "unresolved", "unresolved", "not_met"])
+    );
+}
+
+#[test]
+fn method_omission_counts_survive_byte_fitting_and_contradictory_packets_fail_admission() {
+    let mut input = assessment();
+    input["arguments"]["experiment"]["reasoning_result"]["predicates"] =
+        json!(vec![json!({"holds":true,"comparable":true}); 18]);
+    input["claims"]["pressure"]["statement"] = json!("x".repeat(3600));
+    let build = |max_bytes| {
+        AssessmentPacketBuilder::new(
+            PacketLimits {
+                max_bytes,
+                max_statement_bytes: 4096,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap()
+        .build(&input, None, None)
+        .unwrap()
+    };
+    let compact = build(4096);
+    assert!(serde_json::to_vec(&compact).unwrap().len() <= 4096);
+    assert_eq!(compact["omitted"]["details"], "packet_byte_limit");
+    let full = build(65536);
+    for packet in [&compact, &full] {
+        let context = model_projection(packet).unwrap();
+        assert_eq!(context["omitted"]["method_requirements"], 2);
+        assert_eq!(context["summary_complete"], false);
+        assert_eq!(context["complete"], true);
+    }
+    let mut forged = full.clone();
+    forged["summary_complete"] = json!(true);
+    forged["omitted"] = json!({});
+    assert!(model_projection(&forged).is_err());
+    for (pointer, value) in [
+        ("/omitted/method_requirements", json!(1)),
+        (
+            "/arguments/experiment/method_result/require_results/0",
+            json!("arbitrary"),
+        ),
+        (
+            "/arguments/experiment/method_result/require_results",
+            json!(["met"]),
+        ),
+        ("/complete", Value::Null),
+    ] {
+        let mut forged = full.clone();
+        *forged.pointer_mut(pointer).unwrap() = value;
+        assert!(model_projection(&forged).is_err(), "{pointer}");
+    }
+}
+
+#[test]
+fn independent_link_and_output_limits_count_the_loss_at_every_section() {
+    let mut input = assessment();
+    let premises: Vec<_> = (0..17).map(|n| format!("p{n}")).collect();
+    for p in &premises {
+        input["claims"][p] = json!({"status":"supported","statement":"A premise."});
+    }
+    input["arguments"]["experiment"]["dependencies"]["premises"] = json!(premises);
+    input["arguments"]["experiment"]["reasoning_result"]["details"] =
+        json!({"authored":true,"mechanically_proved":false});
+    let attackers: Vec<_> = (0..17).map(|n| format!("objection:reply{n}")).collect();
+    input["objections"]["challenge"] = json!({"status":"defeated","target_kind":"claim","target":"pressure","attackers":attackers,"premises":premises});
+    for n in 0..17 {
+        input["objections"][format!("reply{n}")] =
+            json!({"status":"active","target_kind":"objection","target":"challenge"});
+    }
+    let packet = AssessmentPacketBuilder::new(
+        PacketLimits {
+            max_outputs: 1,
+            max_claims: 32,
+            max_bytes: 65536,
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap()
+    .build(&input, Some(&["pressure".into()]), None)
+    .unwrap();
+    let context = model_projection(&packet).unwrap();
+    assert_eq!(context["summary_complete"], false);
+    assert_eq!(
+        context["omitted"],
+        json!({"argument_premises":1,"objection_premises":1,
+       "objection_attackers":1,"method_outputs":1})
+    );
+    assert_eq!(
+        context["objections"]["challenge"]["attackers"]
+            .as_array()
+            .unwrap()
+            .len(),
+        16
+    );
+}
+
+#[test]
+fn clipping_claim_references_counts_links_separately_from_whole_routes() {
+    let mut input = assessment();
+    input["arguments"]["second"] = input["arguments"]["experiment"].clone();
+    input["claims"]["pressure"]["contested_arguments"] = json!(["experiment", "second"]);
+    let packet = AssessmentPacketBuilder::new(
+        PacketLimits {
+            max_arguments: 1,
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap()
+    .build(&input, None, None)
+    .unwrap();
+    let context = model_projection(&packet).unwrap();
+    assert_eq!(
+        context["omitted"],
+        json!({"related_arguments":1, "contested_arguments":1, "arguments":1})
+    );
+    assert_eq!(context["summary_complete"], false);
+    assert_eq!(context["complete"], true);
+}
+
+#[test]
+fn shared_and_cyclic_premises_keep_their_own_challenges_and_replies_once() {
+    let mut input = assessment();
+    input["claims"]["first"] = json!({"status":"unsupported","statement":"First premise."});
+    input["claims"]["second"] = json!({"status":"unsupported","statement":"Second premise."});
+    input["arguments"]["experiment"]["dependencies"]["premises"] = json!(["first"]);
+    input["arguments"]["alternate"] = input["arguments"]["experiment"].clone();
+    input["objections"]["challenge"] = json!({
+        "target_kind":"claim","target":"first","status":"defeated","premises":["second"]
+    });
+    input["objections"]["reply"] = json!({
+        "target_kind":"objection","target":"challenge","status":"active","evidence":["reply_source"]
+    });
+    input["evidence"]["reply_source"] = json!({"status":"available","availability_issues":[]});
+    input["objections"]["other"] = json!({
+        "target_kind":"claim","target":"second","status":"inactive","premises":["first"]
+    });
+    input["arguments"]["second_route"] = json!({
+        "status":"unsupported","conclusion":"second","reasoning_result":{"status":"not_run","method":"structured/1"},"dependencies":{"premises":["first"]}
+    });
+    let packet = AssessmentPacketBuilder::default()
+        .build(&input, Some(&["pressure".into()]), None)
+        .unwrap();
+    let context = model_projection(&packet).unwrap();
+    for view in [&packet, &context] {
+        assert_eq!(view["summary_complete"], true);
+        assert_eq!(view["omitted"], json!({}));
+        assert_eq!(view["objections"].as_object().unwrap().len(), 3);
+        assert_eq!(view["objections"]["reply"]["target"], "challenge");
+        assert_eq!(view["objections"]["other"]["target"], "second");
+        assert_eq!(view["arguments"]["second_route"]["conclusion"], "second");
+        assert_eq!(view["evidence"]["reply_source"]["status"], "available");
+    }
+}
+
+#[test]
+fn indirect_challenges_lost_to_count_or_byte_limits_disclose_the_loss() {
+    let mut input = assessment();
+    input["claims"]["premise"] = json!({"status":"unsupported","statement":"A disputed premise."});
+    input["arguments"]["experiment"]["dependencies"]["premises"] = json!(["premise"]);
+    for n in 0..48 {
+        input["objections"][format!("challenge_{n}")] = json!({
+            "target_kind":"claim","target":"premise","status":"active","evidence":["trial"]
+        });
+    }
+    for (max_objections, max_bytes, missed) in [(48, 65_536, 0), (2, 65_536, 46), (48, 4096, 48)] {
+        let packet = AssessmentPacketBuilder::new(
+            PacketLimits {
+                max_objections,
+                max_bytes,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap()
+        .build(&input, Some(&["pressure".into()]), None)
+        .unwrap();
+        let context = model_projection(&packet).unwrap();
+        for view in [&packet, &context] {
+            assert_eq!(view["complete"], true);
+            assert_eq!(view["summary_complete"], missed == 0);
+            assert_eq!(
+                view["objections"].as_object().map_or(0, |o| o.len()),
+                48 - missed
+            );
+            if missed != 0 {
+                assert_eq!(view["omitted"]["objections"], missed);
+            }
+            if max_bytes == 4096 {
+                assert_eq!(view["omitted"]["details"], "packet_byte_limit");
+            }
+        }
+    }
+}
+
+#[test]
+fn current_context_requires_navigation_and_qualifications_even_at_the_byte_limit() {
+    let full = AssessmentPacketBuilder::default()
+        .build(&assessment(), None, None)
+        .unwrap();
+    for (group, key) in [
+        ("", "assessment_id"),
+        ("", "objections"),
+        ("/claims/pressure", "status"),
+        ("/claims/pressure", "statement"),
+        ("/claims/pressure", "prose_verified"),
+    ] {
+        let mut malformed = full.clone();
+        malformed
+            .pointer_mut(group)
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .remove(key);
+        assert!(model_projection(&malformed).is_err(), "{key}");
+    }
+    let mut malformed = full;
+    malformed["claims"]["pressure"]["statement"] = Value::Null;
+    assert!(model_projection(&malformed).is_err());
+    malformed["summary_complete"] = json!(false);
+    malformed["omitted"] = json!({"details":"packet_byte_limit"});
+    malformed.as_object_mut().unwrap().remove("objections");
+    assert!(model_projection(&malformed).is_ok());
+    malformed["claims"]["pressure"]
+        .as_object_mut()
+        .unwrap()
+        .remove("prose_verified");
+    assert!(model_projection(&malformed).is_err());
+}
+
+#[test]
+fn exact_traversal_limits_distinguish_the_last_reachable_node_from_a_cut() {
+    // Each step adds a claim and an argument. Exactly 128 steps fill both
+    // the packet's argument traversal and the 256-node observation traversal.
+    let mut input = assessment();
+    let mut claim = "pressure".to_string();
+    for n in 0..129 {
+        let route = format!("route_{n}");
+        input["arguments"][&route] = input["arguments"]["experiment"].clone();
+        input["arguments"][&route]["conclusion"] = json!(claim);
+        input["claims"][&claim]["contested_arguments"] = json!([route]);
+        if n < 128 {
+            let next = format!("premise_{n}");
+            input["claims"][&next] = json!({"status":"contested","statement":"A premise."});
+            input["arguments"][route]["dependencies"]["premises"] = json!([next]);
+            claim = next;
+        }
+    }
+    input["arguments"]
+        .as_object_mut()
+        .unwrap()
+        .remove("experiment");
+    let build = |input: &Value| {
+        AssessmentPacketBuilder::new(
+            PacketLimits {
+                max_claims: 128,
+                max_arguments: 128,
+                max_bytes: 262_144,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap()
+        .build(input, Some(&["pressure".into()]), None)
+        .unwrap()
+    };
+    let cut = build(&input);
+    input["arguments"]["route_127"]["dependencies"]["premises"] = json!([]);
+    let exact = build(&input);
+    for view in [&cut, &model_projection(&cut).unwrap()] {
+        assert_eq!(view["summary_complete"], false);
+        assert_eq!(
+            view["omitted"],
+            json!({"arguments":1,"premise_traversal":1,"claim_dependency_routes":1})
+        );
+    }
+    for view in [&exact, &model_projection(&exact).unwrap()] {
+        assert_eq!(view["summary_complete"], true);
+        assert_eq!(view["omitted"], json!({}));
+    }
 }

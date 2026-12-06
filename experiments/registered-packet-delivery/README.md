@@ -1,14 +1,30 @@
 # Registered evidence delivery
 
-These experiments compare the released registered MCP packet at `b91d3c0` with
-the packet refactor at `a684903`. Replaying all 96 measured native
-retrievals after the final packet fixes at `5062211` reproduced the
-retained responses byte for byte. The published handover example also
-reproduces the eight measured EAL sources and their model-facing reports
-after formatting and validation edits to its Python helpers. They measure two different operations. In
-handover, a receiver reads an earlier assessment and decides whether new
+These experiments compare the released registered MCP packet with a revised
+implementation. The studies measure two operations. In historical handover,
+a receiver reads an earlier assessment and decides whether new
 observations meet its policy. In the rule and ledger studies, the runtime
 evaluates the current observations before the receiver sees the claim statuses.
+
+The [identity manifest](identities.json) gives the archive digest, the measured
+server digest, each measured source path and digest, and the separate replay
+revisions and binaries. The matching source revision identifies five files.
+The measured server digest identifies the executable used for the calls. Run
+`python3 check_identity.py` here to check both identities and the archive.
+
+The primary handover comparison made 48 provider calls. The archive's
+`handover/primary.json` records the tracked base `b91d3c0f` and identifies
+the measured candidate server by its SHA-256 (prefix `59cd9deb`). All five
+recorded candidate source hashes match the corresponding files at
+[`a684903`](https://github.com/emmett08/eal-mcp/commit/a68490367fc0e74e01e9c86fe5a47ae48d3eb27b).
+The released implementation used the base revision.
+
+In a later replay at `50622119`, the candidate server had SHA-256 prefix
+`7e3f97f5`. Across the packet studies, the native hosts reproduced all 96
+retained retrieval responses byte for byte. The replay made zero provider
+calls. See `projection-final-manifest.json` for the binary and source hashes,
+counts and per-study comparisons. The model scores and costs below describe
+the original requests.
 
 ## Method
 
@@ -61,7 +77,7 @@ recovered the scope on all eight claims-view trials, then closed all four
 adverse cases. The old tight packet produced eight abstentions. The claims
 view used 63.0% fewer total tokens than the working 16 KiB packet. Caching on
 the larger input reduced the difference in provider cost to 7.2%. A separate
-48-call development run preceded this 48-call final-code replication. Its
+48-call development run preceded this primary comparison. The development
 claims view scored 2/8 with four unsupported closures. Both runs are retained.
 
 ### Apply the scope to the current observations
@@ -78,14 +94,22 @@ strict output schema and nano with reasoning off.
 | Direct structured scope and raw attempts | 3 | 8 | 3 | 0 | 3,577 | 0.001162 |
 | Native current assessment and compact report | 8 | 8 | 8 | 0 | 3,527 | 0.001142 |
 
-The [runnable EAL example](../../examples/executable/lookup-handover/) checks
-the current journal and supports a separate keep-open claim for a covered
-window with no qualifying pairs. Its deterministic result matched all eight
-dispositions and witness sets before model rendering. With the model, the
-additional gain over the matched control was five correct witness sets and
-50 tokens saved. This comparison assumes someone has supplied an authoritative
-executable policy. Extracting that policy from historical prose was outside
-the experiment. These same cases had informed the example's design.
+The native assessment matched all eight dispositions and witness sets.
+With the model, the measured reports yielded five additional correct witness
+sets and saved 50 tokens against the matched control. The same cases had
+informed the example's design. Each supplied an authoritative policy,
+correct pairings and declared coverage through the cutoff. All eight
+dispositions were resolved. The scores leave open how well a receiver
+can reconstruct a missing pairing, detect incomplete coverage or extract
+the policy from prose.
+
+The archive retains the measured reports in `handover/checked-native.json`.
+The [earlier example](https://github.com/emmett08/eal-mcp/tree/2088bcfe72591c5b9bfc58b7e8206c84fd452710/examples/executable/lookup-handover)
+contains the corresponding preparer and renderer. The
+[current example](../../examples/executable/lookup-handover/) also exposes
+the disposition claim's status and prose qualification. Its report separates
+the limit on causal attribution from the decision, including unresolved
+cases. Estimating its token cost requires measuring the revised requests.
 
 ## Current observations assessed by native rules
 
@@ -146,7 +170,7 @@ ledgers with fresh model responses.
 ## Inspect the observations
 
 The [trial table](trials.csv) lists all 364 provider calls, including development,
-the final handover replication and the two follow-up comparisons. Its `exact`
+the primary handover comparison and the two follow-up comparisons. Its `exact`
 column is the study-specific full-credit score. The
 [evidence archive](evidence.zip) includes the frozen assignments, inputs,
 native presentations, model answers, per-call usage and replay records. It

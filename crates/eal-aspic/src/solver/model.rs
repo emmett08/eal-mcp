@@ -1,7 +1,7 @@
 //! Checked, finite theory data and constructed argument identities.
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize)]
 pub(super) struct Theory {
@@ -85,9 +85,45 @@ pub(super) struct Argument {
     pub rule_id: Option<String>,
     pub rule_name: Option<String>,
     pub rank: Option<u16>,
-    pub ordinary: Vec<String>,
-    pub defeasible: Vec<String>,
-    pub last: Vec<String>,
+    pub links: LastLinks,
+}
+
+/// The last defeasible step on each branch supplies the comparison rules.
+/// Ordinary premises can affect a last-link comparison only when neither
+/// argument has such a rule. Use the same construction in the compiler report.
+#[derive(Clone, Debug, Default, Serialize)]
+pub(crate) struct LastLinks {
+    pub last_rule_ids: BTreeSet<String>,
+    pub ordinary_atoms: BTreeSet<String>,
+}
+
+impl LastLinks {
+    pub(crate) fn collect<'a>(
+        ordinary: Option<&str>,
+        defeasible: Option<&str>,
+        children: impl IntoIterator<Item = &'a Self>,
+    ) -> Self {
+        let mut links = Self::default();
+        if let Some(rule) = defeasible {
+            links.last_rule_ids.insert(rule.to_owned());
+            return links;
+        }
+        if let Some(atom) = ordinary {
+            links.ordinary_atoms.insert(atom.to_owned());
+        }
+        for child in children {
+            links
+                .last_rule_ids
+                .extend(child.last_rule_ids.iter().cloned());
+            links
+                .ordinary_atoms
+                .extend(child.ordinary_atoms.iter().cloned());
+        }
+        if !links.last_rule_ids.is_empty() {
+            links.ordinary_atoms.clear();
+        }
+        links
+    }
 }
 
 pub(super) struct Arguments {

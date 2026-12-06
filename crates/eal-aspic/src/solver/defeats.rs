@@ -26,36 +26,42 @@ pub(super) fn defeats(
         for (t, target) in arguments.values.iter().enumerate() {
             for sub_id in target.subarguments.iter().copied().chain([t]) {
                 let sub = &arguments.values[sub_id];
-                let kind = if sub.top == "ordinary"
-                    && contrary(&attacker.conclusion, &sub.conclusion)
-                {
-                    "undermine"
-                } else if sub.top == "defeasible"
+                // Different challenges can defeat the same subargument. Keep
+                // each reason, but use a single directed edge for extension search.
+                let mut record = |kind: &str| -> SolverResult<()> {
+                    if witnesses.len() >= limits.formal_defeats {
+                        return Err(crate::AspicError::Incomplete(
+                            "Theory exceeds the defeat-witness budget".into(),
+                        ));
+                    }
+                    edges.insert((a, t));
+                    witnesses.push(json!({
+                        "attacker": argument_id(a),
+                        "target": argument_id(t),
+                        "subargument": argument_id(sub_id),
+                        "kind": kind
+                    }));
+                    Ok(())
+                };
+                if sub.top == "defeasible"
                     && sub
                         .rule_name
                         .as_deref()
                         .is_some_and(|name| contrary(&attacker.conclusion, name))
                 {
-                    "undercut"
-                } else if sub.top == "defeasible" && contrary(&attacker.conclusion, &sub.conclusion)
-                {
-                    "rebut"
-                } else {
-                    continue;
+                    record("undercut")?;
+                }
+                let kind = match sub.top.as_str() {
+                    "ordinary" => "undermine",
+                    "defeasible" => "rebut",
+                    _ => continue,
                 };
-                if kind != "undercut"
-                    && contrary(&sub.conclusion, &attacker.conclusion)
-                    && preference.weaker(attacker, sub)
+                if contrary(&attacker.conclusion, &sub.conclusion)
+                    && (!contrary(&sub.conclusion, &attacker.conclusion)
+                        || !preference.weaker(attacker, sub))
                 {
-                    continue;
+                    record(kind)?;
                 }
-                edges.insert((a, t));
-                if witnesses.len() >= limits.formal_defeats {
-                    return Err(crate::AspicError::Incomplete(
-                        "Theory exceeds the defeat-witness budget".into(),
-                    ));
-                }
-                witnesses.push(json!({"attacker":argument_id(a),"target":argument_id(t),"subargument":argument_id(sub_id),"kind":kind}));
             }
         }
     }

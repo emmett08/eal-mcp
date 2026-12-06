@@ -89,7 +89,7 @@ impl Workspace {
         std::fs::write(self.0.join(path), contents).unwrap();
     }
 
-    fn knowledge(&self, methods: MethodRegistry) -> EALKnowledgeBase {
+    fn open(&self, methods: MethodRegistry) -> EALKnowledgeBase {
         let service = Arc::new(
             ReasoningService::new(ServiceConfig {
                 workspace: self.0.clone(),
@@ -104,7 +104,11 @@ impl Workspace {
             })
             .unwrap(),
         );
-        let knowledge = EALKnowledgeBase::new(service).unwrap();
+        EALKnowledgeBase::new(service).unwrap()
+    }
+
+    fn knowledge(&self, methods: MethodRegistry) -> EALKnowledgeBase {
+        let knowledge = self.open(methods);
         knowledge
             .register(
                 "case.eal",
@@ -295,6 +299,43 @@ fn a_different_current_method_registry_cannot_reinterpret_an_old_assessment() {
             .unwrap()["packet"],
         assessment["packet"]
     );
+}
+
+#[test]
+fn the_stored_result_survives_when_its_method_is_unavailable_for_projection() {
+    let workspace = Workspace::new(SOURCE);
+    let original = workspace.knowledge(default_registry().clone());
+    let assessment = assess(&original);
+    drop(original);
+
+    // Reopen the same store without registering the source again. The
+    // assessment still exists, but the host lacks its output contract.
+    let missing = workspace.open(MethodRegistry::default());
+    assert!(
+        missing
+            .service
+            .method_registry()
+            .get("structured/1")
+            .is_none()
+    );
+    assert_eq!(
+        missing.explain(id(&assessment), None).unwrap()["assessment_id"],
+        id(&assessment)
+    );
+    let error = missing
+        .host
+        .retrieve_packet("demo", id(&assessment), "works", PacketLimits::default())
+        .unwrap_err();
+    assert!(error.contains("method registry differs"), "{error}");
+    drop(missing);
+
+    let restored = workspace.open(default_registry().clone());
+    let retrieved = restored
+        .host
+        .retrieve_packet("demo", id(&assessment), "works", PacketLimits::default())
+        .unwrap();
+    assert_eq!(retrieved["packet"], assessment["packet"]);
+    assert_eq!(retrieved["assessed_at"], assessment["assessed_at"]);
 }
 
 #[test]
@@ -527,3 +568,168 @@ fn invalid_assessment_packet_limits_are_rejected_before_acquisition() {
 
 #[path = "common/companion.rs"]
 mod companion;
+
+const INDUCTIVE_SOURCE: &str = r#"language "EAL/4"
+environment lab {
+ require site == "bench"
+}
+tool reader {
+ version "1"
+}
+evidence sample {
+ tool reader
+ kind sample
+ environment lab
+ max_age 60
+ require trials == 100
+}
+reasoning check {
+ method "inductive/1"
+ rationale "A lower limit above the declared threshold supports the finding."
+ TESTS
+}
+claim works {
+ statement "The measured sample passes every registered comparison."
+ environment lab
+ proposition {
+  subject "sample"
+  quantity "probability"
+  unit "1"
+  scope "bench"
+  valid_from "2039-01-01T00:00:00Z"
+  valid_until "2041-01-01T00:00:00Z"
+  query {"confidence":0.95}
+  result lower >= 0
+ }
+}
+argument route = [evidence sample] via check => works binding sample
+"#;
+
+fn inductive_workspace(source: &str) -> Workspace {
+    let workspace = Workspace::new(source);
+    let mut observation: Value =
+        serde_json::from_slice(&std::fs::read(workspace.0.join("observation.json")).unwrap())
+            .unwrap();
+    observation["value"] = json!({"successes":2,"trials":100});
+    workspace.write("observation.json", &observation.to_string());
+    workspace
+}
+
+#[test]
+fn registered_typed_result_counts_an_unrepresentable_condition_without_disclosing_it() {
+    use eal_runtime::model_context::ModelContextBuilder;
+    for (condition, compound) in [
+        ("lower >= 0", false),
+        ("lower >= 0 and lower < 0.93217", true),
+    ] {
+        let source = INDUCTIVE_SOURCE
+            .replace("TESTS", "")
+            .replace("result lower >= 0", &format!("result {condition}"));
+        let workspace = inductive_workspace(&source);
+        let knowledge = workspace.knowledge(default_registry().clone());
+        let assessment = assess(&knowledge);
+        let retrieved = knowledge
+            .host
+            .retrieve_packet("demo", id(&assessment), "works", PacketLimits::default())
+            .unwrap();
+        let context = ModelContextBuilder::new().build(&retrieved).unwrap();
+        for view in [&assessment["packet"], &retrieved["packet"], &context] {
+            let claim = &view["claims"]["works"];
+            assert_eq!(view["complete"], true);
+            assert_eq!(claim["status"], "supported");
+            assert_eq!(view["summary_complete"], !compound);
+            if compound {
+                assert_eq!(view["omitted"], json!({"typed_results":1}));
+                assert!(claim.get("typed_result").is_none());
+                assert!(!view.to_string().contains("0.93217"));
+            } else {
+                assert_eq!(view["omitted"], json!({}));
+                assert_eq!(
+                    claim["typed_result"],
+                    json!({"path":"lower","operator":">=","expected":0,"unit":"1"})
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn registered_method_tests_preserve_decidability_and_missing_tail_in_model_context() {
+    use eal_runtime::model_context::ModelContextBuilder;
+    for (count, last, outcome) in [
+        (1, "lower >= 0", "met"),
+        (1, "lower / (lower - lower) > 0.8", "unresolved"),
+        (15, "lower > 0.8", "not_met"),
+        (16, "lower > 0.8", "not_met"),
+        (17, "lower > 0.8", "not_met"),
+    ] {
+        let mut tests = (1..count)
+            .map(|n| format!("require lower < {n}\n "))
+            .collect::<String>();
+        tests.push_str(&format!("require {last}"));
+        let workspace = inductive_workspace(&INDUCTIVE_SOURCE.replace("TESTS", &tests));
+        let knowledge = workspace.knowledge(default_registry().clone());
+        let assessment = assess(&knowledge);
+        let retrieved = knowledge
+            .host
+            .retrieve_packet("demo", id(&assessment), "works", PacketLimits::default())
+            .unwrap();
+        let context = ModelContextBuilder::new().build(&retrieved).unwrap();
+        assert_eq!(
+            assessment["status"],
+            if outcome == "met" {
+                "supported"
+            } else {
+                "unsupported"
+            }
+        );
+        let mut expected = vec!["met"; count - 1];
+        expected.push(outcome);
+        for view in [&assessment["packet"], &retrieved["packet"], &context] {
+            assert_eq!(view["complete"], true);
+            assert_eq!(view["summary_complete"], count <= 16);
+            let method = &view["arguments"]["route"]["method_result"];
+            assert_eq!(method["require_results"], json!(&expected[..count.min(16)]));
+            assert!(method.get("require_holds").is_none());
+            if count > 16 {
+                assert_eq!(method["require_omitted"], 1);
+                assert_eq!(view["omitted"]["method_requirements"], 1);
+            } else {
+                assert_eq!(view["omitted"], json!({}));
+            }
+        }
+    }
+}
+
+#[test]
+fn selecting_the_result_retains_the_challenge_to_a_premise_without_any_route() {
+    use eal_runtime::model_context::ModelContextBuilder;
+    let source = SOURCE.replace(
+        "argument observation = [evidence reading] via measured => premise",
+        "objection challenge = [evidence reading] -x> claim premise\n\
+         argument independent = [evidence reading] via measured => works",
+    );
+    let workspace = Workspace::new(&source);
+    let knowledge = workspace.knowledge(default_registry().clone());
+    let assessed = assess(&knowledge);
+    let direct = knowledge
+        .service
+        .packet(id(&assessed), Some("premise"))
+        .unwrap();
+    let retrieved = knowledge
+        .host
+        .retrieve_packet("demo", id(&assessed), "works", PacketLimits::default())
+        .unwrap();
+    let context = ModelContextBuilder::new().build(&retrieved).unwrap();
+    assert_eq!(direct["objections"]["challenge"]["status"], "active");
+    for view in [&assessed["packet"], &retrieved["packet"], &context] {
+        assert_eq!(view["assessment_id"], direct["assessment_id"]);
+        assert_eq!(view["claims"]["works"]["status"], "supported");
+        assert_eq!(view["premise_claims"]["premise"]["status"], "unsupported");
+        assert_eq!(view["objections"], direct["objections"]);
+        assert_eq!(view["objections"]["challenge"]["target"], "premise");
+        assert_eq!(view["summary_complete"], true);
+        assert_eq!(view["omitted"], json!({}));
+        assert!(!view.to_string().contains("private_reading"));
+    }
+}

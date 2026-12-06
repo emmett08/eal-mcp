@@ -1,0 +1,79 @@
+language "EAL/4"
+
+environment review {
+  require true
+}
+tool instrument {
+  version "1"
+}
+tool calibration {
+  version "1"
+}
+tool delivery {
+  version "1"
+}
+
+// Times in the payloads are UTC minutes after 09:00 on 1 January 2020.
+// Typed equality with integer zero rejects a floating remainder, even 0.0.
+// The team made the decision at minute 60. Calibration endpoints are inclusive.
+context environment review, max_age 3600, kind observation {
+  evidence reading {
+    tool instrument
+    input {}
+    require id == "R1" and clock == "C1"
+    require equal(measured_min % 1, 0) and measured_min >= 0
+  }
+  evidence certificate {
+    tool calibration
+    input {}
+    require equal(first_min % 1, 0) and equal(last_min % 1, 0)
+    require clock == "C1" and first_min <= last_min
+  }
+  evidence receipt {
+    tool delivery
+    input {}
+    require reading_id == "R1" and recipient == "duty engineer"
+    require equal(received_min % 1, 0)
+  }
+  // A binding copies fields even when the source fails a requirement.
+  // Each comparison therefore checks the precision of its own operands.
+  // The arguments also require the sources for identity and recipient checks.
+  evidence coverage {
+    kind calculation
+    input {"r":null,"c":null}
+    bind "/r" from reading ""
+    bind "/c" from certificate ""
+    derive object("same_clock", r.clock == c.clock, "first", c.first_min, "last", c.last_min, "measured", r.measured_min)
+    require equal(measured % 1, 0)
+    require equal(first % 1, 0) and equal(last % 1, 0)
+    require same_clock
+    require first <= measured and measured <= last
+  }
+  evidence within_window {
+    kind calculation
+    input {"r":null,"d":null}
+    bind "/r" from reading ""
+    bind "/d" from receipt ""
+    derive object("same_reading", r.id == d.reading_id, "measured", r.measured_min, "received", d.received_min)
+    require equal(measured % 1, 0) and equal(received % 1, 0)
+    require same_reading
+    require measured <= received and received <= 60
+  }
+
+  reasoning compare {
+    method "structured/1"
+    rationale "The three logs use the same reference times and unique identifiers. The receipt establishes delivery to the named recipient. The certificate covers that clock only during its stated interval."
+  }
+  claim calibrated {
+    statement "The calibration interval includes the instant of reading R1."
+  }
+  claim available {
+    statement "The duty engineer received R1 by the decision cutoff."
+  }
+  claim both {
+    statement "R1 meets the calibration and delivery conditions for this review."
+  }
+  argument time_check = [evidence reading, certificate, coverage] via compare => calibrated
+  argument delivery_check = [evidence reading, receipt, within_window] via compare => available
+  argument joint = [premises calibrated, available] via compare => both
+}

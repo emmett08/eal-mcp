@@ -48,7 +48,7 @@
     "lists": "Comma-separated identifiers retain their order. Computational methods need output predicates. Typed claims bind an acquired or derived input object, or in EAL/4 supply a complete authored query. Bound fields and authored query fields must agree exactly wherever they overlap.",
     "executable_semantics": "EAL/4 includes explicit source-to-input bindings, pure derived evidence and authored complete typed method queries. All imports declare EAL/4 and use the same interpretation. Older source versions must be migrated before execution.",
     "derived_evidence": "evidence NAME {\nderive OBJECT_EXPRESSION\nkind KIND\nenvironment ENV\nmax_age SECONDS\ninput JSON_OBJECT\nbind \"/target/path\" from SOURCE_EVIDENCE \"/source/path\"\nrequire VALUE.FIELD OP SCALAR\n}",
-    "input_binding": "A repeatable bind copies one exact JSON value from an admitted upstream observation into an existing input location. Both paths are RFC 6901 JSON pointers; an empty pointer identifies the root. The dependency graph must be acyclic. Missing, stale or failed dependencies prevent downstream execution. Derived evidence has derive instead of tool, must return an object and inherits dependency provenance and the oldest dependency observation time.",
+    "input_binding": "A repeatable bind copies a JSON value from an upstream observation into an existing input location. Both paths are RFC 6901 JSON pointers. An empty pointer identifies the root. The dependency graph must be acyclic. Missing or unusable observations prevent support through that dependency. A failed source require can leave its data usable. Cite the source as evidence when its predicates must hold. Derived evidence uses derive, returns an object and inherits dependency provenance and the oldest dependency observation time.",
     "collection_functions": {
       "object": "object(\"key\", value, ...): unique string keys, JSON object result",
       "at": "at(array, index): zero-based nonnegative integer index; absent index is an error",
@@ -250,11 +250,12 @@
     "cli": "compile-aspic SOURCE --context JSON --collection COLLECTION_ID --goal CLAIM [--now TIME]",
     "mcp": "eal_compile_aspic(source, context, collection_id, goal, now?)",
     "input": "Validated EAL/4 source, matching stored observation collection, declared goal claim and explicit or current assessment time",
-    "meaning": "Check EAL observations and local methods, then translate available evidence, locally usable argument routes, assumptions and targeted objections into a bounded ASPIC+ theory with explicit source mapping; reviewed EAL argumentation relations supply optional strict rules, ranks and directed claim contraries; ordinary EAL reasoning is unchanged",
+    "meaning": "Compile usable observations, routes, assumptions and objections into a bounded ASPIC+ theory. Read the selected conclusion in formal.query_status with its semantics and query mode. Route labels are grounded. Match route argument_ids to formal.extensions for selected membership. preference_basis identifies the policy and comparison elements. formal.defeat_count counts edges and formal.defeats lists each successful reason. Ordinary EAL assessment stays separate.",
     "output": [
       "profile",
       "theory",
       "formal",
+      "preference_basis",
       "routes",
       "source_map",
       "claim_status",
@@ -294,9 +295,9 @@
     "eal_get_known_packet"
   ],
   "model_context": {
-    "schema": "EAL/model-context/2",
-    "packet_schema": "EAL/assessment-packet/2",
-    "meaning": "A decision-focused projection retains bounded authored statements and explicit prose_verified qualifications for selected and premise claims, checked method outputs, assumption applicability times and bounded field-level evidence failures. Formal support does not verify authored prose. Statement truncation and other omissions mark the summary incomplete. Complete source, acquisition values and trace identities remain in host state. Numeric method results are exposed through declared output contracts, not by copying raw tool records."
+    "schema": "EAL/model-context/3",
+    "packet_schema": "EAL/assessment-packet/4",
+    "meaning": "A decision-focused projection retains bounded authored statements and explicit prose_verified qualifications for selected and premise claims, checked method outputs, assumption applicability times and bounded field-level evidence failures. Formal support does not verify authored prose. Read complete for computation and summary_complete for packet coverage. Method require_results follow declaration order. A comparable failed test gives not_met. An undecidable test gives unresolved. Check require_omitted and the packet omission counts. Complete source, acquisition values and trace identities remain in host state. Numeric method results are exposed through declared output contracts, not by copying raw tool records."
   },
   "registered_assessment": "The developer registers exact EAL source and selected claims once. Later sessions identify an entry and claim; the host plans all relevant argument routes, reuses eligible observations at their original age, collects missing evidence, evaluates the declared methods and returns a bounded packet. Model-facing registered MCP calls require a trusted launcher --known-entry allowlist and use registered context. A text-only model can receive this packet from ModelContextAdapter without tool or native reasoning calls.",
   "acquisition_plan": "eal_plan(source, claim) computes the complete potentially decisive evidence closure, including bindings, alternative arguments, transitive premises, backing, assumption validation, objections and defences. eal_execute collects and assesses this program with operator-granted tools; separate collect/reason calls remain available.",

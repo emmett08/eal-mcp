@@ -16,8 +16,17 @@ premise-founded arguments whose branches contain no repeated conclusion.
 Unfounded cycles contribute no arguments. Separate named rules and alternative
 derivations retain their identities, including shared subarguments.
 
-The solver records each undermining, rebutting and undercutting witness against
-the attacked subargument, then solves the resulting defeat graph. An undercut
+The solver records each successful attack against its subargument. A directed
+edge links the attacker to the target and propagates to arguments using the
+target. The `defeat_count` field counts distinct directed edges. Each entry in
+`defeats` identifies a reason for one edge by attacker, target, subargument and
+kind. The `formal_defeats` witness budget counts these entries. Exhaustion
+returns an incomplete calculation.
+
+For example, suppose a defeasible rule r takes p to q. If x challenges both
+the applicability of r and its conclusion q, the same pair of arguments can
+have two witnesses, an undercut and a rebut. Repairing the rule's applicability
+can leave the rebut intact. A blocked attack contributes no witness. An undercut
 or a one-way contrary defeats independently of preference. A reciprocal
 contrary defeats when the attacker is not strictly weaker than the attacked
 subargument under the selected policy.
@@ -52,6 +61,20 @@ Grounded labels and grounded query fields remain present when preferred or
 stable semantics is selected. Sceptical acceptance quantifies over conclusions,
 so different extensions may contain different derivations of the same goal.
 
+In a compiled result, each route's `label_semantics` is `grounded`. Its
+`status` summarises its grounded `labels`. The matching `argument_ids`, in
+the same order, identify which derivations occur in each selected
+`formal.extensions` entry. Read the answer to the requested query from
+`formal.query_status` with `formal.semantics` and `formal.query_mode`. In
+the exported view `formal_status` reports the grounded answer and
+`query_status` reports the requested answer.
+
+Two mutually defeating reports of the same finish can both have undecided
+grounded labels. Suppose one preferred extension includes the early report
+and the other includes the late report. The early conclusion is then accepted
+on a credulous preferred query and undecided on a sceptical preferred query.
+The two uncontested observations can belong to both extensions.
+
 ## Checked EAL compilation
 
 Compilation accepts exact source text, observations, context, an explicit
@@ -77,6 +100,84 @@ assessment, context, registry, backend, theory, limits and all present record
 digests, including unusable records. Formal route status and the independent
 authored claim status are both returned.
 
+### Tracing an objection to its formal target
+
+An engineer may question whether an instrument was in its usual mode.
+In the source, the engineer can declare that interpretation as an assumption
+and identify the observation that validates it. The native evaluator applies
+an objection to the assumption across the routes that use it. A raw evidence
+declaration cannot itself be the direct target of an authored objection.
+
+The compiler represents usable validation by a defeasible rule from the
+observation to the assumption. If validation fails there is no such argument
+to attack. If validation succeeds, an objection to the assumption attacks
+the applicability of that rule. A successful attack therefore appears as
+an **undercut**, including at each argument that depends on the assumption.
+Lowering the attacker's rank alone cannot block this undercut.
+
+An explicit theory can instead relate a contrary directly to an ordinary
+premise. A successful attack there is **undermining**. In the source translation,
+reviewed claim contraries can **rebut** the conclusions of defeasible steps.
+A claim-targeted objection attacks the applicability of the corresponding
+routes in scope. Substituting one declaration for the other can change the
+outcome. The reviewer must justify the target, the direction of conflict,
+the warrant and any claim that a step is strict.
+
+### Which priorities affected the comparison?
+
+Suppose two instruments supply observations `first` and `second`. Two
+defeasible routes `left` and `right` infer incompatible finish claims from
+them. Declare both contrary directions. With the default rank of 500 and
+grounded semantics, the early claim derived through `left` behaves as follows.
+Each row starts from that initial theory. The table omits the required review
+text for brevity.
+
+| Change | Elements compared | Early claim |
+| --- | --- | --- |
+| None | Equal minimum ranks | Undecided |
+| `rank second 450` | Minimum ranks 500 and 450 | Accepted |
+| `prefer first over second` | The two report rules have no declared order | Undecided |
+| Both preceding declarations | The same unordered report rules | Undecided |
+| `prefer left over right` | The two report rules have an explicit order | Accepted |
+
+Any reviewed `prefer` selects partial last-link comparison for the whole
+compiled theory. A reason to prefer an observation may leave the relative
+reliability of the inference rules open. Establish that ordering separately.
+
+The compiled `preference_basis` reports the policy and whether numerical ranks
+can affect comparisons. Under minimum rank, compare the `strength` of the
+attacker and the attacked subargument. Under either last-link policy,
+`preference_basis.last_links` maps their argument IDs to comparison elements.
+If either has `last_rule_ids`, compare those rule sets. Otherwise compare
+their `ordinary_atoms`. Read ranks from the theory or follow the priority
+links it retains. Trace IDs to declarations through `source_map`. Only
+reciprocal attacks on ordinary premises or defeasible conclusions use this
+comparison.
+
+### When does an indirect priority survive?
+
+The compiler keeps a priority between premises when both observations
+are available. It keeps a priority between rules when both rules enter the
+theory. The solver infers indirect priorities among those elements. A rule
+can therefore carry an indirect priority even when it lacks an argument
+for one of its antecedents.
+
+Suppose a third observation supports a separate claim through the rule
+`middle`. A reviewer prefers `left` over `middle` and `middle` over
+`right`. When all three rules enter the theory, the two comparisons order
+`left` above `right` and the early claim is accepted. If the third
+observation fails its check and the compiler omits `middle`, the two links
+disappear. Partial last-link comparison still applies. The early claim becomes
+undecided. A separately justified direct preference for `left` over `right`
+would survive the loss of `middle`.
+
+In current compilations `source_map.inactive_priorities` lists the excluded
+comparisons in declaration order. Each entry gives the comparison kind,
+the declared names `higher` and `lower`, and the names missing from the
+theory. Consult the corresponding evidence or rule entry and the original
+review in `source_map.formal_directives`. The formal theory contains only
+the retained links. Earlier compilations omit this diagnostic list.
+
 ## Recomputed export
 
 The exporter checks the complete supplied formal result by recomputing the
@@ -85,6 +186,38 @@ host policy but cannot raise it. Edited labels, ranks, subarguments, extensions
 and defeat witnesses fail equality checks. The exporter also checks source-map
 structure, declaration correspondence, reviewed annotations and availability
 codes against the retained schema.
+
+The current exporter derives `claim_status` from the **selected query** and
+the supplied scope of the mapped EAL goal. For a goal within scope, the
+exporter rejects any supplied non-null status that conflicts with this table.
+
+| Recomputed query | Exported claim status |
+| --- | --- |
+| Accepted | `supported` |
+| Rejected or undecided | `contested` |
+| Unconstructed or no extension | `unsupported` |
+
+A goal outside scope retains `out_of_scope`. The exporter rejects that
+designation if the theory includes the goal as a premise or the conclusion
+of any rule, even when no complete argument uses that rule. The compiler supplies
+`source_map.goal.in_scope`. The exporter checks it against the scope
+indicated by `authored_claim_status` when both are present. For an older
+compilation the authored status alone can supply scope. If the mapping or
+the scope is missing, the exporter returns a null derived status.
+
+The authored status describes the ordinary EAL assessment. It can differ
+from the derived status even when both agree on scope. For example, both
+reports may have ordinary support while the sceptical query remains
+undecided. Scope and authored support depend on supplied provenance.
+Recomputing the graph cannot authenticate either. Older exports could copy
+a stale derived status. Re-export the original exchange before relying on
+that consistency check.
+
+An earlier solver could retain only the undercut when the same argument also
+rebutted the same step. Recomputing that case now yields both witnesses.
+Keep the original result with its implementation identity. To obtain a current
+view, solve the retained theory again and export that new result. The extra
+witness can use additional output bytes and count towards the witness limit.
 
 Exports state `formal_result: "recomputed"` and `provenance: "supplied"`.
 Recomputation establishes the supplied graph's formal result. Source hashes,

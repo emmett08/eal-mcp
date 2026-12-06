@@ -3,6 +3,8 @@
 import json
 import sys
 
+import record_json
+
 
 def report(view):
     if (
@@ -19,6 +21,7 @@ def report(view):
     }:
         raise ValueError("incomplete disposition claims; retrieve a larger packet")
 
+    result = view["claim_result"]
     claims = view["premise_claims"]
     scope = claims["scope_known"]
     matched = [
@@ -27,10 +30,9 @@ def report(view):
         if key.startswith("attempt_") and claim["status"] == "supported"
     ]
     disposition = "insufficient"
-    if (
-        view["claim_result"]["status"] == "supported"
-        and claims["journal_checked"]["status"] == "supported"
-    ):
+    if result["status"] == "supported":
+        if scope["status"] != "supported" or claims["journal_checked"]["status"] != "supported":
+            raise ValueError("supported disposition requires an admitted scope and journal")
         close = claims["close_check"]["status"] == "supported"
         keep_open = claims["keep_open"]["status"] == "supported"
         if close == keep_open or close != bool(matched):
@@ -39,15 +41,23 @@ def report(view):
     return {
         "assessment_id": view["assessment_id"],
         "assessed_at": view["assessed_at"],
-        "scope": json.loads(scope["statement"])
+        "claim_status": result["status"],
+        "grounded_label": result["grounded_label"],
+        "prose_verified": result["prose_verified"],
+        "scope": record_json.loads(scope["statement"])
         if scope["status"] == "supported"
         else None,
         "disposition": disposition,
         "qualifying_attempts": matched if disposition != "insufficient" else None,
-        "causal_scope": view["claim_result"]["statement"],
+        # This limit applies even when the journal cannot settle the disposition.
+        "causal_scope": "These request and reply records alone cannot establish a cause of recovery.",
     }
 
 
 if __name__ == "__main__":
-    received = json.load(sys.stdin)
-    print(json.dumps(report(received.get("result", received)), separators=(",", ":")))
+    try:
+        received = record_json.loads(sys.stdin.read())
+        output = report(received.get("result", received))
+    except ValueError as error:
+        sys.exit(str(error))
+    print(json.dumps(output, separators=(",", ":")))

@@ -15,19 +15,96 @@ claims, alternative arguments, assumptions, objections, backing and evidence
 within declared bounds. A formal result does not by itself verify that the
 statement accurately describes the proposition.
 
+A claim can face an objection even when nobody has supplied an argument
+for it. The builder follows objections to every premise it reaches, including
+premises used by an objection. It also follows replies. Each traversal visits
+a node once, even when several routes share a premise or form a cycle. An
+independent route can support the selected conclusion while an alternative
+depends on a disputed premise.
+
+The observation list for a claim can include evidence used to challenge it.
+The list alone cannot tell a reader which route cites each item. To attribute
+a reading to a particular argument or objection, use the authorised full
+explanation for the same assessment and inspect that declaration's dependencies.
+
 ## Read completeness before interpreting a result
 
-Completed assessments use `EAL/assessment-packet/2`. Computationally incomplete
-assessments use `EAL/assessment-packet/3`, with global `complete=false` and
-`assessment_complete=false` on every selected claim. Both qualifications survive
-the compact navigation fallback. Consumers check packet version, method state
-and qualifier consistency. Contradictory qualifications or unknown versions fail
-admission.
+Current packets use `EAL/assessment-packet/4`. Read the required Boolean
+`complete` to determine whether computation finished. When it is false, every
+selected claim carries `assessment_complete=false`. Both qualifications survive
+the compact navigation fallback. A complete computation can still leave the
+claim unsupported.
 
-`summary_complete` answers a different question: did the packet omit any
-presentation detail? It cannot establish that a method finished. An assessment
-can complete while its packet omits details, and an incomplete assessment can
-have a complete projection of its retained information.
+`summary_complete` describes coverage of the selected packet view. A true value
+means the builder retained the eligible detail within that view. It says
+nothing about raw observations, excluded fields, unrelated claims or whether
+the computation finished. A false value directs the reader to `omitted`.
+Counts refer to entries or references removed at each limit. For example, one
+argument may lose both its section entry and a reference in a claim. Summing
+those counts would double count the argument.
+
+### Check the selected claim’s result condition
+
+For a simple comparison such as `result lower >= 0`, the selected claim’s
+`typed_result` gives the field, operator, threshold and unit. A compound
+condition such as `result lower >= 0 and lower < 1` needs both tests.
+The packet cannot express that conjunction in a single comparison. The
+builder omits the condition, counts it in `omitted.typed_results` and sets
+`summary_complete=false`. The same rule applies if any comparison field
+falls outside the projection limits. The count covers selected claims.
+Premise summaries contain only their status, statement and qualifications.
+
+An expression can contain private values. An authorised reviewer can inspect
+the full explanation for the same assessment. Increasing the byte allowance
+cannot add the expression to the packet. Earlier version 4 builders could
+omit these comparisons without a count. Retrieve a fresh projection when
+the decision depends on an absent condition.
+
+### Read a method comparison
+
+`arguments[argument_id].method_result.require_results` gives the first 16
+method requirements in declaration order. Each position refers to the same
+index in the stored argument's `reasoning_result.predicates`. An authorised
+operator can use the assessment ID, argument ID and index to inspect its full
+diagnostic. Diagnostic text can contain private observation values.
+
+| Outcome | What the reviewer can infer |
+| --- | --- |
+| `met` | The method produced a comparable result that met this condition. |
+| `not_met` | The comparison ran and the result failed this condition. |
+| `unresolved` | The assessment cannot establish a comparable result for this condition. |
+
+A method can finish while one comparison remains unresolved. For example,
+a lower bound of 0.005 fails the condition that it exceed 0.8. Dividing by zero
+before that comparison leaves the condition unresolved. The first finding
+bears on the threshold. The second calls for checking the expression and inputs.
+
+If only the seventeenth comparison fails, the visible array can contain sixteen
+`met` results. The method then has `require_omitted=1`, the packet counts
+that loss in `omitted.method_requirements` and `summary_complete` is false.
+A method that never ran may have no result array. A larger byte allowance
+cannot lift the 16-test limit. Check for omissions
+before deciding whether the displayed route explains the claim status.
+
+### Read older results
+
+Projection of a retained assessment uses the current packet format. When an
+older predicate lacks the comparability flag, true still establishes `met`.
+False covers both a negative and an undefined comparison, so it becomes
+`unresolved`. Reassessment can distinguish the two when the required evidence
+and matching method revision are available.
+
+Model context admission also reads previously issued version 2 (completed)
+and version 3 (incomplete) packets, and legacy unversioned completed inputs.
+It converts their `require_holds` booleans using the same conservative rule.
+Older projections could drop details without counting them. Their converted
+context carries `summary_complete=false` and `omitted.legacy_projection=1`
+even when the original packet claimed full coverage. Request a fresh projection
+of the retained assessment for current omission accounting when its registry
+is available. Unknown versions
+and contradictory qualifications fail admission.
+
+### Which details can appear?
 
 Method entries retain status, bounded identities, provenance digests, admitted
 scalar outputs, binding qualifications and predicate outcomes. Output paths come
@@ -58,15 +135,24 @@ The default `PacketLimits` describe a compact result suitable for one retrieval:
 | Observation links per claim | 16 |
 | Statement bytes | 1,024 |
 
-Count limits range from 1 through 128 and statement limits from 1 through 4,096
-bytes. The total byte allowance must be at least 4,096. Premise traversal visits
-at most 128 arguments, and a claim's observation traversal visits at most 256
-graph nodes. Projection preserves source ordering and accounts for omissions.
+Configurable count limits range from 1 through 128 and statement limits from 1 through 4,096
+bytes. The total byte allowance must be at least 4,096. The packet builder
+expands at most 128 arguments and 128 objections. It counts unexpanded arguments
+in `premise_traversal`. Objections beyond that limit count towards the omitted
+objection entries. The builder gives priority to supported and contested
+arguments and to active objections. Each claim's observation list follows
+the same links with a separate limit of 256 distinct nodes. A cut there adds
+one to `claim_dependency_routes` for that claim.
 
 A truncated statement ends on a UTF-8 boundary, reports its omitted byte count
 and sets `prose_verified=false`. A missing statement is an explicit omission.
-Dropped counts, routes and diagnostics appear in `omitted` and make
-`summary_complete=false`.
+Dropped routes, diagnostics and references appear in `omitted` and make
+`summary_complete=false`. The packet counts dropped claim links under their
+field names. It counts shortened argument premises, objection premises and
+objection attackers separately. Each of these nested lists admits at most 16
+references. `method_outputs` counts eligible scalar outputs beyond the output
+limit. Traversal and section limits can prevent the builder from reaching
+additional items, so counts describe the cuts the builder actually encountered.
 
 When the detailed packet exceeds the allowance, the builder reserves every
 selected claim's status, assessment qualifications, stored identities and
@@ -76,7 +162,7 @@ objections, assumptions, premise claims, arguments and evidence, then additional
 selected-claim references. A section that exceeds the remaining space is omitted.
 The omission count for that section is included when it fits.
 The packet reports `summary_complete=false` and `omitted.details="packet_byte_limit"`.
-Request a larger projection of the same assessment for the missing details.
+Request a larger projection of the same assessment for details excluded by the byte limit.
 Two partial tiers can contain different groups because the higher allowance
 can admit a higher-priority group. Check the fields required for the decision
 at each tier. If even the reserved fields exceed the allowance, request fewer
@@ -118,7 +204,9 @@ Retrieval requires an exposed entry, a claim selected in the exact registered
 source and method revision, and a stored context fingerprint matching the entry.
 Historical source revisions remain retrievable without refreshing current files.
 The projecting runtime must still have the assessment's method registry because
-its output contracts determine what may be disclosed.
+its output contracts determine what may be disclosed. Removing the method
+can prevent projection even while the original assessment remains in the store.
+Restoring the exact registry allows retrieval at the original assessment time.
 
 Retrieval performs no collection or reassessment. Observation ages and freshness
 remain classifications at the original assessment time. Call `eal_assess_known`
@@ -164,14 +252,23 @@ host can assess the new observations against an executable policy. The
 [lookup handover example](../examples/executable/lookup-handover/) checks the
 paired requests and replies for a declared time window. The
 [model comparisons](../experiments/registered-packet-delivery/) quantify the
-difference between historical retrieval and evaluating the current rows.
+difference between historical retrieval and evaluating the supplied rows.
+The measured requests used earlier packet and report implementations.
+Changes to the bytes sent to a model need separate cost measurements.
 
 ## Prepare model input from the retained result
 
 `ModelContextBuilder` accepts a registered assessment with a checked packet.
-It preserves statements, scalar method outputs, qualifications and omissions,
+For version 4 it checks the assessment identifier, each retained claim's
+status, statement field and prose qualification, and the omission information.
+A missing statement has a null value and an omission. The byte limit can also
+leave entire dependency sections out. These shape checks rely on the caller
+to supply a packet built from the stored assessment. Only that assessment can
+establish whether an objection was left out upstream.
+
+The context preserves statements, scalar method outputs, qualifications and omissions,
 replaces observation references with evidence IDs and removes opaque observation
-IDs. `ModelContextAdapter::prepare` returns an inspection envelope with
+IDs. `ModelContextAdapter::prepare` returns an `EAL/model-context/3` envelope with
 `assessment`, `context` and `messages`. Send the `messages` array to the model.
 Retain the assessment references separately for later retrieval. Sending the
 whole inspection envelope would repeat the context in several representations.

@@ -64,6 +64,12 @@ The claim planner retains each dependency once and distinguishes external tool
 calls from pure derivations in its estimate. Acquisition cycles are rejected.
 Objection cycles retain their existing argumentation semantics.
 
+An input binding supplies data. If the snapshot above contains three items
+but declares `complete == false`, the count can pass while the completeness
+test fails. An argument that there are exactly three items in the inventory
+needs both `snapshot` and `count_check` as evidence. A failed source predicate
+can leave its fields usable for a narrower conclusion about the supplied list.
+
 ## Pure derivation contract
 
 A derivation evaluates the closed EAL expression language against its resolved
@@ -81,10 +87,27 @@ and preserves other elements without coercion. Identity comparisons preserve JSO
 and exact integers. These operations do not certify that the original source
 population was complete or representative.
 
+Ordinary integer addition, subtraction and multiplication preserve exact
+integers. Fractional inputs and ordinary division use binary64 arithmetic.
+Rounding can change a decision at an inclusive deadline or move an interval
+endpoint inside its mathematical bound. Where equality matters, collect
+integer ticks in a declared unit or encode the original decimal as an
+`eal.exact-number/1` numerator and denominator for the
+[exact arithmetic functions](executable-programs.md). Digits lost at
+acquisition cannot be recovered by later conversion. For rates with
+positive denominators, integer cross-products also give exact comparisons.
+
 Pure derived records retain their dependencies and original measurement age.
 A later calculation must not make old observations fresh. Source predicates,
 method checks and interpretation assumptions remain separate obligations. A
 calculation cannot confer external source authority on its output.
+
+An assessment can check a retained reading against an earlier time. Its age
+at that time says how recent the reading was. A claim about what an engineer
+could use then also needs evidence of receipt by that engineer before the
+decision. Check any calibration interval at the measurement time. The
+[decision cutoff example](../examples/executable/decision-cutoff/) varies
+each condition independently.
 
 ## Authored method inputs
 

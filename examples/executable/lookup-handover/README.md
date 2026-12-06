@@ -25,10 +25,51 @@ The registered report names `A2` as the qualifying attempt and returns `close`. 
 
 ## Evidence and interpretation
 
-The package preparer reads the scope and row IDs to emit bindings for a finite journal of zero to eight attempts. It checks the shape of each input record. Native `json_file` bindings independently acquire both timestamped observations. EAL compares the acquired scope to the declared scope, checks the dossier ID and checks the row count, each ID and each request/reply pairing. Keep the input files immutable during preparation and assessment. For another recording, prepare a new case with its original timestamps and select the intended assessment time.
+The package preparer reads the scope and row IDs to emit bindings for a finite journal of zero to eight attempts. It checks the scope, coverage endpoint and paired attempt fields. Native `json_file` bindings independently acquire both timestamped observations. EAL compares the acquired scope to the declared scope, checks the dossier ID and checks the row count, each ID and each request/reply pairing. Keep the input files immutable during preparation and assessment. For another recording, prepare a new case with its original timestamps and select the intended assessment time.
+
+The owner and recorder express payload times as integer seconds from the
+same origin. The preparer and the EAL argument require integers for the
+change, cutoff, coverage, request and reply times. A journal ending at
+1794733199.999999999 seconds falls one nanosecond short of a cutoff at
+1794733200 seconds. Conversion to binary floating point can erase that gap. EAL checks `equal(t % 1, 0)` because a floating
+remainder of 0.0 differs in type from integer zero. The preparer also
+rejects repeated JSON names, even when one occurrence uses a Unicode escape.
+Native acquisition checks the files independently.
+
+If observations need finer resolution, choose a common finer unit for
+all five times, adapt the declarations and convert from the original
+measurements before rounding. A collector must establish the precision
+of the source. An integer field alone cannot show how the recorder
+obtained it.
 
 An attempt qualifies when its request mode, route and trace match the scope, its issue time is strictly after the change, and its own HTTP 200 reply returns that trace between issue and the inclusive cutoff. EAL requires complete declared coverage through the cutoff and admissible records for every listed pair before it returns a disposition and the full list of qualifying attempts. The recorder supplies the coverage assertion. The program cannot detect an unrecorded request that the recorder claims to have covered.
 
+Binding copies values. An attempt can justify closure only if the row,
+the comparison and the selected scope all pass their own checks.
+The argument for keeping the check open likewise requires admission
+of every comparison before using the copied flags.
+
 A positive witness supports `close_check`. A separately evaluated negative result over the whole journal supports `keep_open`. An unresolved disposition in a successfully returned assessment produces `insufficient` and a null qualifying list. A failed acquisition or packet operation can instead return an error without a report. For example, a mismatched dossier, mismatched reply ID, inverted request/reply times, stale or insufficient coverage, or unreadable evidence prevents a resolved result. The preparer rejects missing or incorrectly typed scope and attempt fields and bounds the rendered scope at 4,096 bytes. Native checks require the dossier and cutoff coverage. An expressly recorded null returned trace is admissible and cannot qualify.
 
-The compact report copies the admitted scope from its claim, whose JSON text is checked against the acquired policy. It selects supported disposition and attempt IDs from the registered claims view. It requires all claim qualifications and permits omissions limited to observation references. The full registered packet remains retrievable by assessment ID. The prose correspondence remains authored.
+The report retains the disposition claim's status, grounded label and
+`prose_verified` flag. The example uses authored prose. A supported claim
+still needs a reviewer to check how its wording corresponds to the rule.
+The separate limit on causal attribution applies even when the journal
+leaves the disposition unresolved. The report copies a known scope only
+after EAL has checked it against the acquired policy. It permits omissions
+limited to observation references.
+
+The reporter rejects duplicate names in the packet and its embedded scope.
+
+For further detail, request a packet using the same entry, claim and
+assessment identifiers. The host needs to expose the entry, retain the
+assessment and match its source, context and method registry.
+[Registered retrieval](../../../docs/packets.md) preserves the original
+assessment time. Size and traversal limits still apply. Raw observations
+can require separate operator access.
+
+Run `python3 examples/executable/lookup-handover/test_report.py` from the
+repository root to check the reports, including a mismatched reply, repeated
+names and a journal ending a fraction of a second early. The tests also
+change the files after preparation to exercise native admission separately.
+For the measured reports and their original token counts, see the [archived comparison](../../../experiments/registered-packet-delivery/).

@@ -1,0 +1,15 @@
+{
+  "observed_at": "2020-01-01T09:59:00Z",
+  "context": {},
+  "request": {
+    "tool": "instrument",
+    "tool_version": "1",
+    "input": {},
+    "context": {}
+  },
+  "value": {
+    "id": "R1",
+    "clock": "C1",
+    "measured_min": 59
+  }
+}

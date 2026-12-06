@@ -1,0 +1,15 @@
+{
+  "observed_at": "2020-01-01T09:55:00Z",
+  "context": {},
+  "request": {
+    "tool": "calibration",
+    "tool_version": "1",
+    "input": {},
+    "context": {}
+  },
+  "value": {
+    "clock": "C1",
+    "first_min": 55,
+    "last_min": 59
+  }
+}

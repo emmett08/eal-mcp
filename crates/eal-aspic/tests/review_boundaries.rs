@@ -603,3 +603,63 @@ fn native_dependency_and_unresolved_predicate_issues_survive_formal_export() {
         assert_eq!(unavailable["availability_issues"], json!([issue]));
     }
 }
+
+fn two_attacks() -> Value {
+    json!({
+        "premises": [ordinary("p"), ordinary("x")],
+        "rules": [{"id":"step","kind":"defeasible","antecedents":["p"],
+                   "consequent":"q","name":"use_step","rank":500}],
+        "contraries": [{"attacker":"x","target":"use_step"},{"attacker":"x","target":"q"}],
+        "goal": "q"
+    })
+}
+
+#[test]
+fn undercut_and_rebut_share_one_edge_but_both_survive_recomputed_export() {
+    let mut limits = ExecutionLimits {
+        formal_defeats: 2,
+        ..ExecutionLimits::default()
+    };
+    let mut result = supplied(two_attacks(), &limits);
+    let formal = &result["formal"];
+    assert_eq!(formal["query_status"], "rejected");
+    assert_eq!(formal["defeat_count"], 1);
+    let witnesses = formal["defeats"].as_array().unwrap();
+    assert_eq!(witnesses.len(), 2);
+    for field in ["attacker", "target", "subargument"] {
+        assert_eq!(witnesses[0][field], witnesses[1][field]);
+    }
+    for kind in ["undercut", "rebut"] {
+        assert!(witnesses.iter().any(|w| w["kind"] == kind));
+    }
+    let view = export_aspic_view(&result, &limits).unwrap();
+    assert_eq!(view["defeats"], formal["defeats"]);
+    result["formal"]["defeats"].as_array_mut().unwrap().pop();
+    assert!(export_aspic_view(&result, &limits).is_err());
+
+    limits.formal_defeats = 1;
+    assert!(matches!(
+        solve_aspic(&json!({"theory":two_attacks()}), &limits),
+        Err(AspicError::Incomplete(_))
+    ));
+}
+
+#[test]
+fn preference_can_block_a_reciprocal_rebut_while_the_undercut_still_defeats() {
+    let mut theory = two_attacks();
+    theory["premises"][1]["rank"] = json!(1);
+    let limits = ExecutionLimits::default();
+    // A one-way contrary from the weaker attacker still rebuts.
+    let one_way = supplied(theory.clone(), &limits);
+    assert_eq!(one_way["formal"]["defeats"].as_array().unwrap().len(), 2);
+    theory["contraries"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"attacker":"q","target":"x"}));
+    let result = supplied(theory, &limits);
+    let witnesses = result["formal"]["defeats"].as_array().unwrap();
+    assert_eq!(witnesses.len(), 2);
+    assert!(witnesses.iter().any(|w| w["kind"] == "undercut"));
+    assert!(witnesses.iter().any(|w| w["kind"] == "undermine"));
+    assert_eq!(result["formal"]["defeat_count"], 2);
+}

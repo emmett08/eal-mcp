@@ -1,5 +1,21 @@
 use super::translation::Translation;
 use super::*;
+
+/// Resolve a checked priority declaration to a symbol present in this theory.
+fn priority_symbol<'a>(mapping: &'a Value, name: &str) -> Result<Option<&'a str>, AspicError> {
+    let (entry, symbol, admitted) = if let Some(entry) = mapping["evidence"].get(name) {
+        (entry, "atom", "available")
+    } else {
+        let entry = mapping["arguments"]
+            .get(name)
+            .or_else(|| mapping["assumptions"].get(name))
+            .ok_or("Missing priority declaration")?;
+        (entry, "rule_id", "emitted")
+    };
+    let id = entry[symbol].as_str().ok_or("Missing priority symbol")?;
+    Ok((entry[admitted] == true).then_some(id))
+}
+
 impl Translation<'_> {
     pub(super) fn finish(
         mut self,
@@ -59,6 +75,10 @@ impl Translation<'_> {
         {
             theory["options"] = json!({"semantics":options.semantics,"query_mode":options.query_mode,"preference":selected_preference});
         }
+        // Only emitted endpoints enter the solver's transitive order. Retain
+        // the excluded declarations by source name so a reviewer can trace
+        // a lost path back to the evidence or rule that disappeared.
+        let mut inactive = Vec::new();
         if !preferences.is_empty() {
             let mut priorities = Vec::new();
             for item in preferences {
@@ -66,44 +86,31 @@ impl Translation<'_> {
                     .other
                     .as_deref()
                     .ok_or("Priority directive has no target")?;
-                let (kind, higher, lower, eligible) = if evidence.contains_key(item.name.as_str()) {
-                    (
-                        "premise",
-                        evidence[item.name.as_str()].clone(),
-                        evidence[other].clone(),
-                        mapping["evidence"][&item.name]["available"] == true
-                            && mapping["evidence"][other]["available"] == true,
-                    )
+                let kind = if evidence.contains_key(item.name.as_str()) {
+                    "premise"
                 } else {
-                    let a = &mapping[if program.arguments.contains_key(&item.name) {
-                        "arguments"
-                    } else {
-                        "assumptions"
-                    }][&item.name];
-                    let b = &mapping[if program.arguments.contains_key(other) {
-                        "arguments"
-                    } else {
-                        "assumptions"
-                    }][other];
-                    (
-                        "rule",
-                        a["rule_id"]
-                            .as_str()
-                            .ok_or("Missing priority rule")?
-                            .to_owned(),
-                        b["rule_id"]
-                            .as_str()
-                            .ok_or("Missing priority rule")?
-                            .to_owned(),
-                        a["emitted"] == true && b["emitted"] == true,
-                    )
+                    "rule"
                 };
-                if eligible {
+                let higher = priority_symbol(mapping, &item.name)?;
+                let lower = priority_symbol(mapping, other)?;
+                if let (Some(higher), Some(lower)) = (higher, lower) {
                     priorities.push(json!({"kind":kind,"higher":higher,"lower":lower}));
+                } else {
+                    let mut missing = Vec::new();
+                    if higher.is_none() {
+                        missing.push(item.name.as_str());
+                    }
+                    if lower.is_none() {
+                        missing.push(other);
+                    }
+                    inactive.push(json!({
+                        "kind":kind,"higher":item.name,"lower":other,"missing":missing
+                    }));
                 }
             }
-            theory["priorities"] = json!(priorities);
+            theory["priorities"] = Value::Array(priorities);
         }
+        mapping["inactive_priorities"] = Value::Array(inactive);
         for table in [
             "claims",
             "evidence",

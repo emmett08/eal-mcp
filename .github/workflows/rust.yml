@@ -59,6 +59,12 @@ jobs:
         run: |
           EAL_MODEL_NATIVE="$PWD/target/debug/eal-mcp" cargo test --workspace --locked --test native_discovery -- --ignored
           PATH="$PWD/target/debug:$PATH" sh examples/executable/root-cause/test.sh
+      - name: Check registered handover and historical decision cutoffs
+        run: |
+          export PATH="$PWD/target/debug:$PATH"
+          python3 examples/executable/lookup-handover/test_report.py
+          python3 examples/executable/decision-cutoff/test_cutoff.py
+          python3 experiments/registered-packet-delivery/check_identity.py
       - name: Test the Rust workspace
         run: cargo test --workspace --locked
       - name: Build standalone commands, native companions and coordination worker
@@ -87,6 +93,17 @@ jobs:
             --consumer "$PWD/consumer-checkout/src/domain/aspic.ts" \
             --binary "$PWD/target/release/eal-core" \
             --node "$(command -v node)"
+
+      - name: Check out the writer of version 2 packets
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: d75b0b782dfe968c259b5eec1c58eb5539364765
+          path: packet-writer
+          persist-credentials: false
+      - name: Retrieve retained assessments through the current registered host
+        run: |
+          (cd packet-writer && cargo build --workspace --bins --locked --target-dir "$RUNNER_TEMP/writer")
+          python3 tools/check_packet_upgrade.py "$RUNNER_TEMP/writer/debug" target/debug
 
   context-experiment:
     runs-on: ubuntu-latest

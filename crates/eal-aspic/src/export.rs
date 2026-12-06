@@ -79,6 +79,7 @@ pub fn export_aspic_view(result: &Value, limits: &ExecutionLimits) -> Result<Val
             .map_err(|error| format!("Invalid source map structure: {}", error.message))?;
     }
     let provenance = provenance::Origins::check(result, theory, formal, source)?;
+    let claim_status = checked_claim_status(result, source, &recomputed["query_status"])?;
     let nodes = formal["arguments"]
         .as_array()
         .expect("validated formal arguments")
@@ -155,7 +156,7 @@ pub fn export_aspic_view(result: &Value, limits: &ExecutionLimits) -> Result<Val
         "formal_status":formal["grounded_status"],
         "execution_limits":snapshot,
         "formal_directives":source.and_then(|s|s.get("formal_directives")).cloned().unwrap_or_else(||json!([])),
-        "claim_status":result.get("claim_status"),"authored_claim_status":result.get("authored_claim_status"),
+        "claim_status":claim_status,"authored_claim_status":result.get("authored_claim_status"),
         "source_digest":result.get("source_digest"),
         "snapshot_digest":source.and_then(|s|s.get("snapshot_digest")),
         "arguments":nodes,"defeats":defeats,"unavailable_evidence":provenance.missing
@@ -180,6 +181,48 @@ pub fn export_aspic_view(result: &Value, limits: &ExecutionLimits) -> Result<Val
         )
     })?;
     Ok(view)
+}
+
+/// The graph decides the query. Only supplied EAL provenance can identify
+/// a corresponding claim and say whether the assessment covered it.
+fn checked_claim_status(
+    result: &Value,
+    source: Option<&Value>,
+    query: &Value,
+) -> Result<Option<&'static str>, String> {
+    let Some(source) = source else {
+        return Ok(None);
+    };
+    let explicit = source["goal"]["in_scope"].as_bool();
+    let authored = result["authored_claim_status"]
+        .as_str()
+        .map(|s| s != "out_of_scope");
+    if matches!((explicit, authored), (Some(a), Some(b)) if a != b) {
+        return Err("Supplied goal scope conflicts with authored_claim_status".into());
+    }
+    let Some(in_scope) = explicit.or(authored) else {
+        return Ok(None);
+    };
+    if !in_scope {
+        // Even mutually consistent supplied statuses cannot put a declared
+        // goal outside scope when the theory contains a source for that goal.
+        let theory = &result["theory"];
+        for (table, field) in [("premises", "atom"), ("rules", "consequent")] {
+            if theory[table]
+                .as_array()
+                .expect("recomputed theory")
+                .iter()
+                .any(|item| item[field] == theory["goal"])
+            {
+                return Err("Out-of-scope goal occurs as a premise or rule conclusion".into());
+            }
+        }
+    }
+    let status = crate::compiler::projected_status(in_scope, query)?;
+    if !result["claim_status"].is_null() && result["claim_status"] != status {
+        return Err("Supplied claim_status disagrees with goal scope and recomputed query".into());
+    }
+    Ok(Some(status))
 }
 
 /// Bound before cloning, serialising or recursively walking caller-supplied data.

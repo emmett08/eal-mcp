@@ -1,7 +1,10 @@
 use super::shape::{
     bounded, digest, host_limits, identifier, ids, predicate_path, record_identifier, scalar, state,
 };
-use super::{AssessmentPacketBuilder, CLAIM_STATES, prefix};
+use super::{
+    AssessmentPacketBuilder, CLAIM_STATES, METHOD_TEST_LIMIT, add, counted_prefix, prefix,
+};
+use crate::requirements::Requirements;
 use chrono::{DateTime, Utc};
 use eal_core::{
     canonical::canonical_digest,
@@ -12,8 +15,33 @@ use eal_core::{
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
+/// Only a complete scalar comparison fits the packet vocabulary. An expression
+/// can contain private literals. Count its omission without copying its syntax.
+pub(super) fn typed_result(proposition: &Value) -> Option<Value> {
+    let comparison = proposition.get("result")?;
+    if !comparison["expression"].is_null() || !scalar(&comparison["expected"]) {
+        return None;
+    }
+    let operator = comparison["operator"].as_str()?;
+    if !matches!(operator, "==" | "!=" | "<" | "<=" | ">" | ">=") {
+        return None;
+    }
+    let path = bounded(comparison.get("path"))?;
+    let unit = bounded(proposition.get("unit"))?;
+    Some(json!({
+        "path": path,
+        "operator": operator,
+        "expected": comparison["expected"],
+        "unit": unit
+    }))
+}
+
 impl AssessmentPacketBuilder {
-    pub(super) fn argument(&self, item: &Map<String, Value>) -> Result<Value, String> {
+    pub(super) fn argument(
+        &self,
+        item: &Map<String, Value>,
+        omitted: &mut Map<String, Value>,
+    ) -> Result<Value, String> {
         let empty = Map::new();
         let computation = item
             .get("reasoning_result")
@@ -40,21 +68,10 @@ impl AssessmentPacketBuilder {
             }
         }
         if let Some(details) = computation.get("details").and_then(Value::as_object) {
-            let mut outputs = self.outputs(method.as_ref().and_then(Value::as_str), details);
-            let safe: &[&str] = match method.as_ref().and_then(Value::as_str) {
-                Some("structured/1") => &["authored", "mechanically_proved"],
-                Some("deductive/1") => &["valuations", "satisfying_premise_valuations"],
-                Some("inductive/1") => &["sample_size", "successes", "confidence"],
-                Some("causal/1") => &["sample_size", "treatment_size", "control_size"],
-                Some("analogical/1") => &["feature_count", "matched"],
-                _ => &[],
-            };
-            for key in safe {
-                if let Some(value) = details.get(*key).filter(|v| scalar(v))
-                    && outputs.len() < self.limits.max_outputs
-                {
-                    outputs.insert((*key).into(), value.clone());
-                }
+            let (outputs, missing_outputs) =
+                self.outputs(method.as_ref().and_then(Value::as_str), details);
+            if missing_outputs > 0 {
+                add(omitted, "method_outputs", missing_outputs);
             }
             if !outputs.is_empty() {
                 projected.insert("outputs".into(), Value::Object(outputs));
@@ -66,19 +83,26 @@ impl AssessmentPacketBuilder {
                 projected.insert("assumptions_verified".into(), value.clone());
             }
         }
-        if let Some(predicates) = computation.get("predicates").and_then(Value::as_array) {
+        if let Some(predicates) = computation.get("predicates") {
+            let predicates = predicates
+                .as_array()
+                .ok_or("Method predicates must be a list")?;
+            // Position is the reference into the stored predicate list. Free-text
+            // reasons may quote raw observations and stay in the full explanation.
             projected.insert(
-                "require_holds".into(),
+                "require_results".into(),
                 json!(
                     predicates
                         .iter()
-                        .take(16)
-                        .filter_map(|v| v.get("holds").filter(|v| v.is_boolean()))
+                        .take(METHOD_TEST_LIMIT)
+                        .map(Requirements::method_predicate)
                         .collect::<Vec<_>>()
                 ),
             );
-            if predicates.len() > 16 {
-                projected.insert("require_omitted".into(), json!(predicates.len() - 16));
+            if predicates.len() > METHOD_TEST_LIMIT {
+                let count = predicates.len() - METHOD_TEST_LIMIT;
+                projected.insert("require_omitted".into(), json!(count));
+                add(omitted, "method_requirements", count);
             }
         }
         if let Some(binding) = computation.get("binding").and_then(Value::as_object) {
@@ -110,45 +134,66 @@ impl AssessmentPacketBuilder {
             projected.insert("binding".into(), trace);
         }
         if let Some(deps) = item.get("dependencies").and_then(Value::as_object) {
-            result["premises"] = json!(prefix(ids(deps.get("premises"), false)?, 16));
+            result["premises"] = json!(counted_prefix(
+                ids(deps.get("premises"), false)?,
+                16,
+                omitted,
+                "argument_premises"
+            ));
         }
         Ok(result)
     }
 
-    fn outputs(&self, method: Option<&str>, details: &Map<String, Value>) -> Map<String, Value> {
+    fn outputs(
+        &self,
+        method: Option<&str>,
+        details: &Map<String, Value>,
+    ) -> (Map<String, Value>, usize) {
         let Some(method) = method else {
-            return Map::new();
+            return (Map::new(), 0);
         };
         let contract = self
             .method_registry
             .as_ref()
             .and_then(|r| r.get(method))
             .or_else(|| default_registry().get(method));
+        let safe: &[&str] = match method {
+            "structured/1" => &["authored", "mechanically_proved"],
+            "deductive/1" => &["valuations", "satisfying_premise_valuations"],
+            "inductive/1" => &["sample_size", "successes", "confidence"],
+            "causal/1" => &["sample_size", "treatment_size", "control_size"],
+            "analogical/1" => &["feature_count", "matched"],
+            _ => &[],
+        };
+        // Preserve the priority of declared output paths. Count every eligible
+        // scalar once, including those beyond the display limit.
+        let declared = contract
+            .into_iter()
+            .flat_map(|c| c.outputs.keys().map(String::as_str));
+        let extra = safe
+            .iter()
+            .copied()
+            .filter(|key| !contract.is_some_and(|c| c.outputs.contains_key(*key)));
         let mut output = Map::new();
-        if let Some(contract) = contract {
-            for path in contract.outputs.keys() {
-                if path.ends_with(".*") {
-                    continue;
-                }
-                let mut value = None;
-                for (i, component) in path.split('.').enumerate() {
-                    value = if i == 0 {
-                        details.get(component)
-                    } else {
-                        value
-                            .and_then(|v: &Value| v.as_object())
-                            .and_then(|v| v.get(component))
-                    };
-                }
-                if let Some(value) = value.filter(|v| scalar(v)) {
-                    output.insert(path.clone(), value.clone());
-                }
-                if output.len() == self.limits.max_outputs {
-                    break;
+        let mut missing = 0;
+        for path in declared.chain(extra) {
+            if path.ends_with(".*") {
+                continue;
+            }
+            let mut parts = path.split('.');
+            let Some(first) = parts.next().and_then(|key| details.get(key)) else {
+                continue;
+            };
+            let value = parts.try_fold(first, |v, key| v.as_object()?.get(key));
+            if let Some(value) = value.filter(|v| scalar(v)) {
+                if output.len() < self.limits.max_outputs {
+                    output.insert(path.to_owned(), value.clone());
+                } else {
+                    missing += 1;
                 }
             }
         }
-        output
+        (output, missing)
     }
 
     pub(super) fn evidence(&self, item: &Map<String, Value>) -> Result<Value, String> {
@@ -198,12 +243,15 @@ impl AssessmentPacketBuilder {
     }
 }
 
-pub(super) fn objection(item: &Map<String, Value>) -> Result<Value, String> {
+pub(super) fn objection(
+    item: &Map<String, Value>,
+    omitted: &mut Map<String, Value>,
+) -> Result<Value, String> {
     Ok(
         json!({"status": state(item.get("status"), &["active", "undecided", "defeated", "inactive"])?,
         "target_kind": bounded(item.get("target_kind")),
         "target": item.get("target").filter(|v| v.is_string()).map(identifier).transpose()?,
-        "attackers": prefix(ids(item.get("attackers"), true)?, 16), "premises": prefix(ids(item.get("premises"), false)?, 16)}),
+        "attackers": counted_prefix(ids(item.get("attackers"), true)?, 16, omitted, "objection_attackers"), "premises": counted_prefix(ids(item.get("premises"), false)?, 16, omitted, "objection_premises")}),
     )
 }
 pub(super) fn assumption(item: &Map<String, Value>) -> Result<Value, String> {

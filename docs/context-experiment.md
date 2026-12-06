@@ -83,3 +83,16 @@ assessment, collection and observation identifiers.
 study. These tools perform no provider requests and assign no model quality scores.
 
 Return to [development](development.md) or the [documentation path](index.md).
+
+## Retrieving assessments across packet versions
+
+A byte comparison stops at the first difference, including a change of packet
+schema. The separate `tools/check_packet_upgrade.py OLD_BIN CURRENT_BIN` test
+writes three new assessments with the version 2 packet writer at
+`d75b0b782dfe968c259b5eec1c58eb5539364765`. Each directory must contain
+the workspace binaries built together for that revision or the current reader,
+respectively. The test removes the observation file and retrieves each original
+assessment by ID through the current registered host. It checks what the
+retained assessment can recover about an unmet requirement, an undefined
+comparison and a seventeenth requirement outside the displayed list.
+A detached old packet containing a single false flag lacks that information.

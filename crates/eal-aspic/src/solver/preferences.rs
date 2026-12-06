@@ -99,18 +99,24 @@ impl<'a> Preference<'a> {
         if self.policy == "minimum_rank" {
             return left.strength < right.strength;
         }
-        let (left, right, kind, ranks) = if !left.last.is_empty() || !right.last.is_empty() {
-            (&left.last, &right.last, "rule", &self.rule_ranks)
-        } else {
-            (
-                &left.ordinary,
-                &right.ordinary,
-                "premise",
-                &self.premise_ranks,
-            )
-        };
+        let (left, right, kind, ranks) =
+            if !left.links.last_rule_ids.is_empty() || !right.links.last_rule_ids.is_empty() {
+                (
+                    &left.links.last_rule_ids,
+                    &right.links.last_rule_ids,
+                    "rule",
+                    &self.rule_ranks,
+                )
+            } else {
+                (
+                    &left.links.ordinary_atoms,
+                    &right.links.ordinary_atoms,
+                    "premise",
+                    &self.premise_ranks,
+                )
+            };
         if self.policy == "last_link_rank" {
-            let minimum = |items: &[String]| {
+            let minimum = |items: &BTreeSet<String>| {
                 items
                     .iter()
                     .filter_map(|item| ranks.get(item.as_str()))

@@ -2,18 +2,17 @@
 use eal_core::methods::MethodRegistry;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::BTreeSet;
 
 mod budget;
 mod graph;
 mod projection;
 pub(crate) use projection::collection_records;
 pub(crate) mod shape;
-use shape::{bounded, digest, identifier, ids, mapping, record_identifier, scalar, state};
+use shape::{bounded, digest, identifier, ids, record_identifier, state};
 
-pub const PACKET_SCHEMA: &str = "EAL/assessment-packet/2";
-/// Version 3 adds mandatory qualification for computationally incomplete results.
-pub const INCOMPLETE_PACKET_SCHEMA: &str = "EAL/assessment-packet/3";
+pub const PACKET_SCHEMA: &str = "EAL/assessment-packet/4";
+pub(crate) const METHOD_TEST_LIMIT: usize = 16;
 const CLAIM_STATES: &[&str] = &["supported", "contested", "unsupported", "out_of_scope"];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -170,16 +169,13 @@ impl AssessmentPacketBuilder {
         {
             return Err("Collection identifier must be bounded".into());
         }
-        let mut packet = json!({"schema": if complete {PACKET_SCHEMA} else {INCOMPLETE_PACKET_SCHEMA}, "assessment_id": assessment_id,
+        let mut packet = json!({"schema": PACKET_SCHEMA, "complete": complete, "assessment_id": assessment_id,
             "collection_id": collection_id, "source_digest": digest(&assessment["source_digest"]),
             "context_fingerprint": digest(&assessment["context_fingerprint"]),
             "method_registry_fingerprint": digest(&assessment["method_registry_fingerprint"]),
             "claims": {}, "premise_claims": {}, "arguments": {}, "assumptions": {}, "objections": {}, "evidence": {},
             "omitted": {}, "summary_complete": true,
             "full_explanation": {"operation": "explain", "assessment_id": assessment_id, "detail": "full"}});
-        if !complete {
-            packet["complete"] = json!(false);
-        }
         let mut omitted = Map::new();
         if claims.is_none() && entries.len() > selected.len() {
             add(&mut omitted, "claims", entries.len() - selected.len());
@@ -190,37 +186,31 @@ impl AssessmentPacketBuilder {
         let assumptions = group(assessment, "assumptions", &empty)?;
         let evidence = group(assessment, "evidence", &empty)?;
         let reasoning = group(assessment, "reasoning", &empty)?;
-        let mut argument_ids = BTreeSet::new();
-        let mut objection_ids = BTreeSet::new();
+        let graph = graph::Graph::new(entries, arguments, assumptions, objections, reasoning)?;
         for name in &selected {
             let entry = entries[name]
                 .as_object()
                 .ok_or("Claim assessment must be an object")?;
             let support = ids(entry.get("supporting_arguments"), false)?;
             let contested = ids(entry.get("contested_arguments"), false)?;
-            let mut related = Vec::new();
-            for (id, item) in arguments {
-                if item.is_object() && item["conclusion"] == *name {
-                    related.push(identifier(&Value::String(id.clone()))?);
-                }
-            }
-            related.sort();
-            argument_ids.extend(related.iter().cloned());
+            let related = graph.routes(name).to_vec();
             let active = ids(entry.get("objections"), false)?;
             let undecided = ids(entry.get("undecided_objections"), false)?;
-            objection_ids.extend(active.iter().chain(undecided.iter()).cloned());
-            for (id, item) in objections {
-                if item.is_object() && item["target_kind"] == "claim" && item["target"] == *name {
-                    objection_ids.insert(identifier(&Value::String(id.clone()))?);
-                }
-            }
             let mut claim = json!({"status": state(entry.get("status"), CLAIM_STATES)?,
-                "grounded_label": bounded(entry.get("grounded_label")),
-                "supporting_arguments": prefix(support, self.limits.max_arguments),
-                "contested_arguments": prefix(contested, self.limits.max_arguments),
-                "related_arguments": prefix(related, self.limits.max_arguments),
-                "active_objections": prefix(active, self.limits.max_objections),
-                "undecided_objections": prefix(undecided, self.limits.max_objections)});
+                "grounded_label": bounded(entry.get("grounded_label"))});
+            for (field, links, limit) in [
+                ("supporting_arguments", support, self.limits.max_arguments),
+                ("contested_arguments", contested, self.limits.max_arguments),
+                ("related_arguments", related, self.limits.max_arguments),
+                ("active_objections", active, self.limits.max_objections),
+                (
+                    "undecided_objections",
+                    undecided,
+                    self.limits.max_objections,
+                ),
+            ] {
+                claim[field] = json!(counted_prefix(links, limit, &mut omitted, field));
+            }
             if !complete {
                 claim["assessment_complete"] = json!(false);
             }
@@ -228,102 +218,21 @@ impl AssessmentPacketBuilder {
                 .as_object_mut()
                 .expect("constructed object")
                 .extend(self.claim_meaning(entry, &mut omitted));
-            if let Some(proposition) = entry.get("proposition").and_then(Value::as_object)
-                && let Some(comparison) = proposition.get("result").and_then(Value::as_object)
-                && comparison.get("expected").is_some_and(scalar)
-            {
-                claim["typed_result"] = json!({"path": bounded(comparison.get("path")),
-                    "operator": comparison.get("operator").filter(|v| v.as_str().is_some_and(|s| ["==", "!=", "<", "<=", ">", ">="].contains(&s))),
-                    "expected": comparison["expected"], "unit": bounded(proposition.get("unit"))});
+            if let Some(proposition) = entry.get("proposition").filter(|p| !p.is_null()) {
+                if let Some(comparison) = projection::typed_result(proposition) {
+                    claim["typed_result"] = comparison;
+                } else {
+                    add(&mut omitted, "typed_results", 1);
+                }
             }
             packet["claims"][name] = claim;
         }
-        let by_conclusion = graph::by_conclusion(arguments)?;
-        let mut pending: Vec<_> = argument_ids.iter().cloned().collect();
-        let mut visited = BTreeSet::new();
-        let mut premise_ids = BTreeSet::new();
-        while !pending.is_empty() && visited.len() < 128 {
-            let id = pending.pop().expect("nonempty");
-            if visited.contains(&id) || !arguments.contains_key(&id) {
-                continue;
-            }
-            visited.insert(id.clone());
-            let entry = arguments[&id]
-                .as_object()
-                .ok_or("Argument assessment must be an object")?;
-            let Some(dependencies) = mapping(entry.get("dependencies")) else {
-                continue;
-            };
-            for premise in ids(dependencies.get("premises"), false)? {
-                premise_ids.insert(premise.clone());
-                for alternative in by_conclusion.get(&premise).into_iter().flatten() {
-                    if argument_ids.insert(alternative.clone()) {
-                        pending.push(alternative.clone());
-                    }
-                }
-            }
+        let reached = graph.dependencies(&selected)?;
+        if reached.skipped_arguments > 0 {
+            add(&mut omitted, "premise_traversal", reached.skipped_arguments);
         }
-        if !pending.is_empty() {
-            add(&mut omitted, "premise_traversal", pending.len());
-        }
-        let mut assumption_ids = BTreeSet::new();
-        let mut evidence_ids = BTreeSet::new();
-        for name in &argument_ids {
-            let entry = arguments
-                .get(name)
-                .and_then(Value::as_object)
-                .ok_or("Argument assessment must be an object")?;
-            let dependencies = mapping(entry.get("dependencies")).unwrap_or(&empty);
-            assumption_ids.extend(ids(dependencies.get("assumptions"), false)?);
-            evidence_ids.extend(ids(dependencies.get("evidence"), false)?);
-            objection_ids.extend(ids(entry.get("attackers"), true)?);
-            let rule = dependencies.get("reasoning");
-            if let Some(item) = rule
-                .and_then(Value::as_str)
-                .and_then(|id| reasoning.get(id))
-                .and_then(Value::as_object)
-            {
-                evidence_ids.extend(ids(item.get("backing"), false)?);
-            }
-            for (id, item) in objections {
-                if item.is_object()
-                    && item["target_kind"] == "reasoning"
-                    && item.get("target") == rule
-                {
-                    objection_ids.insert(identifier(&Value::String(id.clone()))?);
-                }
-            }
-        }
-        for name in &assumption_ids {
-            if let Some(item) = assumptions.get(name).and_then(Value::as_object) {
-                if let Some(validation) = item.get("validation").filter(|v| v.is_string()) {
-                    evidence_ids.insert(identifier(validation)?);
-                }
-                if let Some(statuses) = item.get("objection_statuses") {
-                    for id in statuses
-                        .as_object()
-                        .ok_or("Assumption objection statuses must be a mapping")?
-                        .keys()
-                    {
-                        objection_ids.insert(identifier(&Value::String(id.clone()))?);
-                    }
-                }
-            }
-        }
-        let mut queue: VecDeque<_> = objection_ids.iter().cloned().collect();
-        while !queue.is_empty() && objection_ids.len() <= self.limits.max_objections {
-            let current = queue.pop_front().expect("nonempty");
-            let Some(item) = objections.get(&current).and_then(Value::as_object) else {
-                continue;
-            };
-            for candidate in ids(item.get("attackers"), true)? {
-                if objection_ids.insert(candidate.clone()) {
-                    queue.push_back(candidate);
-                }
-            }
-            evidence_ids.extend(ids(item.get("evidence"), false)?);
-            premise_ids.extend(ids(item.get("premises"), false)?);
-        }
+        let premise_ids = reached.premises;
+        let mut evidence_ids = reached.evidence;
         for name in premise_ids.iter().take(self.limits.max_claims) {
             if let Some(item) = entries.get(name).and_then(Value::as_object) {
                 let mut projected = self.claim_meaning(item, &mut omitted);
@@ -341,28 +250,8 @@ impl AssessmentPacketBuilder {
                 premise_ids.len() - self.limits.max_claims,
             );
         }
-        let objection_routes: BTreeSet<_> = premise_ids
-            .iter()
-            .flat_map(|p| by_conclusion.get(p).into_iter().flatten())
-            .filter(|id| !argument_ids.contains(*id))
-            .collect();
-        if !objection_routes.is_empty() {
-            add(
-                &mut omitted,
-                "objection_premise_routes",
-                objection_routes.len(),
-            );
-        }
         for name in &selected {
-            let (references, missed) = graph::claim_observations(
-                name,
-                entries,
-                arguments,
-                assumptions,
-                objections,
-                reasoning,
-                evidence,
-            )?;
+            let (references, missed) = graph.claim_observations(name, evidence)?;
             evidence_ids.extend(
                 references
                     .iter()
@@ -382,7 +271,7 @@ impl AssessmentPacketBuilder {
             packet["claims"][name]["observation_ids"] =
                 json!(prefix(references, self.limits.max_observations_per_claim));
         }
-        let mut sorted_arguments: Vec<_> = argument_ids.into_iter().collect();
+        let mut sorted_arguments: Vec<_> = reached.arguments.into_iter().collect();
         sorted_arguments.sort_by_key(|id| {
             (
                 !arguments.get(id).is_some_and(|v| {
@@ -399,7 +288,7 @@ impl AssessmentPacketBuilder {
             "arguments",
             &mut omitted,
         )?;
-        let mut sorted_objections: Vec<_> = objection_ids.into_iter().collect();
+        let mut sorted_objections: Vec<_> = reached.objections.into_iter().collect();
         sorted_objections.sort_by_key(|id| {
             (
                 ["active", "undecided", "defeated", "inactive"]
@@ -419,7 +308,7 @@ impl AssessmentPacketBuilder {
         )?;
         self.project(
             &mut packet,
-            assumption_ids.into_iter().collect(),
+            reached.assumptions.into_iter().collect(),
             assumptions,
             self.limits.max_assumptions,
             "assumptions",
@@ -496,8 +385,8 @@ impl AssessmentPacketBuilder {
         for name in ids.iter().take(limit) {
             if let Some(item) = entries.get(name).and_then(Value::as_object) {
                 packet[label][name] = match label {
-                    "arguments" => self.argument(item)?,
-                    "objections" => projection::objection(item)?,
+                    "arguments" => self.argument(item, omitted)?,
+                    "objections" => projection::objection(item, omitted)?,
                     "assumptions" => projection::assumption(item)?,
                     "evidence" => self.evidence(item)?,
                     _ => unreachable!(),
@@ -526,6 +415,17 @@ fn group<'a>(
 fn prefix<T>(mut values: Vec<T>, limit: usize) -> Vec<T> {
     values.truncate(limit);
     values
+}
+fn counted_prefix<T>(
+    values: Vec<T>,
+    limit: usize,
+    omitted: &mut Map<String, Value>,
+    label: &str,
+) -> Vec<T> {
+    if values.len() > limit {
+        add(omitted, label, values.len() - limit);
+    }
+    prefix(values, limit)
 }
 fn add(omitted: &mut Map<String, Value>, key: &str, amount: usize) {
     let old = omitted.get(key).and_then(Value::as_u64).unwrap_or(0);

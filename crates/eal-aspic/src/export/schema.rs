@@ -45,6 +45,10 @@ pub fn source_schema() -> &'static Value {
             "computation":origin["computation"]
         }});
         let mut properties = serde_json::Map::new();
+        // Earlier compiled exchanges carry scope only in authored_claim_status.
+        properties.insert("goal".into(), json!({
+            "type":"object","properties":{"in_scope":{"type":"boolean"}}
+        }));
         properties.insert("formal_directives".into(), view["formal_directives"].clone());
         for kind in ["claims", "arguments", "assumptions", "objections", "evidence"] {
             properties.insert(kind.into(), json!({"type":"object","additionalProperties":entry}));
