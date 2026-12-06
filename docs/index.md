@@ -97,3 +97,7 @@ The [context experiment](context-experiment.md) is a separate
 research record with its own commands and evidence labels. Its synthetic
 rehearsals and prospective calculations do not establish production model-quality
 effects.
+
+The [discovery research plan](../experiments/discovery-model-qualification/plan.md)
+reports local model results and proposes how to compare larger models, evidence
+delivery and revised training on unfamiliar investigations.
