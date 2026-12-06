@@ -124,6 +124,7 @@ stored assessment in the same workspace.
 | `disconnected_evidence` | The declaration exists outside the claim's dependencies. Check its intended role. A successful unrelated test cannot discharge it. |
 | `unresolved_evidence` | Inspect `availability_issues`. Follow `depends_on` to missing parents, resolve access or scope, refresh stale observations or repair an undecidable predicate. |
 | `missing_provenance` | A required ID in the plan lacks a matching tool observation. Obtain the observation. For a derived test, name the measured inputs in the independent list. |
+| `unresolved_methods` | Inspect the named arguments. A rival may lack support because its method could not evaluate the supplied inputs. Correct the inputs, binding or verification and reassess. |
 | `inconclusive_reviews` | A scoped reviewer could not settle the question. Read the reasons, obtain the missing information and request a new review. This gap remains even when a predicate on the verdict evaluates to true. |
 | `requirements: not_met` | At least one comparable predicate failed and all were decidable. Inspect which one in `eal_explain`. A failed positive requirement and a failed rival prediction have different implications. |
 | `requirements: met` | The declared evidence predicates held. Check that the source, measurement and inference answer the intended question. |
@@ -143,9 +144,13 @@ expected repository, deployed revision and path. Require the returned identity
 where available. A file fixture and a live repository query can both yield a
 receipt. The operator must establish which one the investigation needs.
 
-Inspect each argument's `method_status` as well. For instance, a rival may
-lack support because a typed method could not use its inputs. Check bindings,
-method predicates and verification results in `eal_explain` before excluding it.
+For example, a trial count can fall below a required threshold. That comparison
+has a definite result. If the count is missing, the method cannot make the
+comparison. Both cases can leave a rival unsupported. Inspect the argument's
+`method_issue`, the binding and the full explanation before excluding it.
+A failed prerequisite can also make a method unnecessary on that route.
+Older assessments recorded only whether a method predicate held. Reassess
+a false result if the review cannot tell whether the comparison was possible.
 
 The independent list can only add gaps. The planner always follows all declared
 routes, assumptions, backing, objections, defences and bound inputs for the claim.
@@ -158,7 +163,7 @@ the observation and checking whether the stronger claim still has support.
 ### Decide when to stop
 
 Keep three results separate. `assessment_complete` concerns computation.
-`evidence_coverage: covered` means all five gap lists are empty, including when
+`evidence_coverage: covered` means all six gap lists are empty, including when
 a test contradicts the proposed explanation. `claim_status` describes support
 under the authored argument. None certifies an exhaustive search.
 

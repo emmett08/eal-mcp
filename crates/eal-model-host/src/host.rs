@@ -535,11 +535,19 @@ pub async fn run_policy<S: Session, G: Generator>(
                             let result = policy::result_value(&reply);
                             let mut summary = policy::summary(&reply, &tool);
                             if let Some(discovery) = &mut discovery {
-                                discovery.record(&tool, &arguments, &identity, result, &mut state);
+                                if discovery::acquires(&tool) || tool == "eal_reason" {
+                                    // Earlier replies stay in the trace. A superseded
+                                    // finish permission must leave the next prompt.
+                                    history.retain(|item| item["tool"] != "eal_review_discovery");
+                                }
+                                discovery.record(&tool, &identity, result, &mut state);
                                 if tool == "eal_review_discovery" {
-                                    summary["finish_permitted"] =
-                                        json!(discovery.accepted.is_some());
-                                    discovery.review_feedback = Some(summary.clone());
+                                    discovery.record_review(
+                                        &arguments,
+                                        result,
+                                        &state,
+                                        &mut summary,
+                                    );
                                 }
                                 if discovery::acquires(&tool) {
                                     summary["retry_available"] =
@@ -571,7 +579,7 @@ pub async fn run_policy<S: Session, G: Generator>(
                         Err(SessionError::Admission(error)) => Some(error),
                         Err(SessionError::Transport(error)) => {
                             if let Some(discovery) = &mut discovery {
-                                discovery.record(&tool, &arguments, &identity, None, &mut state);
+                                discovery.record(&tool, &identity, None, &mut state);
                             }
                             uncertain_dispatches += 1;
                             attempt["error"] = error.into();

@@ -89,11 +89,6 @@ impl ReasoningService {
             }));
         }
 
-        let covered = undeclared.is_empty()
-            && disconnected.is_empty()
-            && unresolved.is_empty()
-            && missing_provenance.is_empty()
-            && inconclusive_reviews.is_empty();
         let mut report = json!({
             "schema":"EAL/discovery-review/1",
             "collection_id":assessment["collection_id"],
@@ -102,14 +97,21 @@ impl ReasoningService {
             "method_registry_fingerprint":assessment["method_registry_fingerprint"],
             "claim":claim, "claim_status":assessment["claims"][claim]["status"],
             "assessment_complete":assessment["complete"] == true,
-            "evidence_coverage":if covered { "covered" } else { "open" },
             "required_evidence":required, "undeclared_evidence":undeclared,
             "disconnected_evidence":disconnected, "unresolved_evidence":unresolved,
             "missing_provenance":missing_provenance, "inconclusive_reviews":inconclusive_reviews,
             "evidence":evidence,
             "scope":"Declared predicates at assessment time. Check omitted causes, source applicability and the inference separately."
         });
-        include_routes(&mut report, &program, &plan.closure, &assessment);
+        let unresolved_methods = include_routes(&mut report, &program, &plan.closure, &assessment);
+        let covered = undeclared.is_empty()
+            && disconnected.is_empty()
+            && unresolved.is_empty()
+            && missing_provenance.is_empty()
+            && inconclusive_reviews.is_empty()
+            && unresolved_methods.is_empty();
+        report["unresolved_methods"] = json!(unresolved_methods);
+        report["evidence_coverage"] = json!(if covered { "covered" } else { "open" });
         // A partial review could conceal the only unresolved challenge.
         eal_core::canonical::canonical_json_bytes(&report, &self.limits)?;
         Ok(report)
@@ -166,6 +168,51 @@ fn admitted_verdict<'a>(
     Ok(verdict)
 }
 
+/// A completed method can compute a false result. Failures before that
+/// comparison (such as invalid inputs or missing outputs) leave a question open.
+fn method_issue(
+    result: &Value,
+    predicate_count: usize,
+    requires_binding: bool,
+) -> Option<&'static str> {
+    match result["status"].as_str() {
+        // The evaluator skips a route when its prerequisites do not hold.
+        // Missing or undecidable evidence on that route is checked separately.
+        Some("not_run") => return None,
+        Some("supported") => (),
+        Some("incomplete") => return Some("incomplete_method"),
+        _ => return Some("unusable_method"),
+    }
+    if result["method"] == "grounded/1"
+        && !matches!(
+            result["details"]["verification"]["status"].as_str(),
+            Some("pass" | "fail")
+        )
+    {
+        return Some("unresolved_verification");
+    }
+    if requires_binding && !result["binding"]["holds"].is_boolean() {
+        return Some("unresolved_binding");
+    }
+    let Some(predicates) = result["predicates"].as_array() else {
+        return Some("unresolved_method_predicate");
+    };
+    if predicates.len() != predicate_count || !predicates.iter().all(decidable) {
+        return Some("unresolved_method_predicate");
+    }
+    None
+}
+
+fn decidable(predicate: &Value) -> bool {
+    match (predicate["holds"].as_bool(), predicate.get("comparable")) {
+        (Some(_), Some(flag)) => flag == true,
+        // Legacy assessments stored only holds. True required a successful
+        // comparison, while false covered both a negative and an unreadable test.
+        (Some(true), None) => true,
+        _ => false,
+    }
+}
+
 /// Keep the links an investigator needs to trace a gap back to a premise,
 /// assumption, warrant or objection. Raw observations stay in the store.
 fn include_routes(
@@ -173,7 +220,8 @@ fn include_routes(
     program: &Program,
     closure: &ClaimClosure,
     assessment: &Value,
-) {
+) -> Vec<String> {
+    let mut unresolved = Vec::new();
     for group in [
         "claims",
         "arguments",
@@ -188,9 +236,26 @@ fn include_routes(
     }
     for id in &closure.arguments {
         let a = &program.arguments[id];
+        let method = &program.reasoning[&a.reasoning];
+        let result = &assessment["arguments"][id]["reasoning_result"];
+        let issue = method_issue(
+            result,
+            method.predicates.len(),
+            program.claims[&a.conclusion].proposition.is_some() && method.transfer.is_none(),
+        );
+        if issue.is_some() {
+            unresolved.push(id.clone());
+        }
+        let verification = if method.method == "grounded/1" {
+            result["details"]["verification"]["status"].as_str()
+        } else {
+            None
+        };
         report["arguments"][id] = json!({
             "status":assessment["arguments"][id]["status"], "conclusion":a.conclusion,
-            "method_status":assessment["arguments"][id]["reasoning_result"]["status"],
+            "method_status":result["status"], "method_issue":issue,
+            "binding_holds":result["binding"]["holds"].as_bool(),
+            "verification_status":verification,
             "binding":a.binding, "evidence":a.evidence, "premises":a.premises, "assumptions":a.assumptions,
             "reasoning":a.reasoning
         });
@@ -212,11 +277,40 @@ fn include_routes(
             "target":o.target, "evidence":o.evidence, "premises":o.premises
         });
     }
+    unresolved
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inconclusive_verification_is_distinct_from_a_failed_check() {
+        let mut result = json!({"method":"grounded/1", "status":"supported", "predicates":[],
+            "binding":{"status":"unsupported","holds":false},
+            "details":{"verification":{"status":"unknown"}}});
+        assert_eq!(
+            method_issue(&result, 0, true),
+            Some("unresolved_verification")
+        );
+        result["details"]["verification"]["status"] = json!("fail");
+        assert_eq!(method_issue(&result, 0, true), None);
+        result["binding"] = json!({"status":"unsupported"});
+        assert_eq!(method_issue(&result, 0, true), Some("unresolved_binding"));
+        result["status"] = json!("incomplete");
+        assert_eq!(method_issue(&result, 0, true), Some("incomplete_method"));
+    }
+
+    #[test]
+    fn legacy_negative_method_predicates_require_reassessment() {
+        let mut result = json!({"status":"supported","predicates":[{"holds":false}]});
+        assert_eq!(
+            method_issue(&result, 1, false),
+            Some("unresolved_method_predicate")
+        );
+        result["predicates"][0]["holds"] = json!(true);
+        assert_eq!(method_issue(&result, 1, false), None);
+    }
 
     #[test]
     fn historical_assessments_recover_only_admitted_judgements() {

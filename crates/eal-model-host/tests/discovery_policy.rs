@@ -59,10 +59,32 @@ fn open_route_survives_many_unrelated_entries_without_disclosing_payloads() {
 }
 
 #[test]
+fn a_method_gap_identifies_the_argument_and_affected_objection() {
+    let mut report = json!({
+        "evidence_coverage":"open", "unresolved_methods":["rival"],
+        "arguments":{"rival":{"conclusion":"other","reasoning":"sample","method_issue":"invalid_input"}},
+        "reasoning":{"sample":{"method":"inductive/1"}},
+        "objections":{"challenge":{"premises":["other"],"target":"repair"}}
+    });
+    for group in ["arguments", "reasoning", "objections"] {
+        for i in 0..50 {
+            report[group][format!("a{i}")] = json!({"status":"unrelated"});
+        }
+    }
+    let view = project(report);
+    assert_eq!(view["gap_counts"]["unresolved_methods"], 1);
+    assert_eq!(view["unresolved_methods"][0], "rival");
+    assert_eq!(view["arguments"]["rival"]["method_issue"], "invalid_input");
+    assert_eq!(view["reasoning"]["sample"]["method"], "inductive/1");
+    assert_eq!(view["objections"]["challenge"]["target"], "repair");
+}
+
+#[test]
 fn oversized_names_are_explicit_prefixes_and_counts_survive_escaping() {
     let mut report = json!({"claim_status":"supported","evidence_coverage":"open"});
     for key in [
         "unresolved_evidence",
+        "unresolved_methods",
         "missing_provenance",
         "inconclusive_reviews",
         "disconnected_evidence",

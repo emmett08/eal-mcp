@@ -650,7 +650,7 @@ fn discovery_task() -> (FakeSession, Value) {
     session.reply = json!({"structuredContent":{"schema":"EAL/discovery-review/1",
         "collection_id":"native-collection","assessed_at":"2026-01-02T03:04:05Z","source_digest":"source","context_fingerprint":"context","method_registry_fingerprint":"methods",
         "claim":"outcome","assessment_id":"native-assessment","assessment_complete":true,
-        "undeclared_evidence":[],"disconnected_evidence":[],"unresolved_evidence":[],"missing_provenance":[],"inconclusive_reviews":[],
+        "undeclared_evidence":[],"disconnected_evidence":[],"unresolved_evidence":[],"missing_provenance":[],"inconclusive_reviews":[],"unresolved_methods":[],
         "evidence_coverage":"covered","claim_status":"contested","required_evidence":["trace"]}});
     let mut task = task();
     task["requires_discovery_review"] = json!(true);
@@ -785,6 +785,8 @@ async fn open_incomplete_or_mismatched_reviews_cannot_finish_even_with_support()
         ("claim_status", json!("unsupported")),
         ("missing_provenance", Value::Null),
         ("inconclusive_reviews", json!(["trace"])),
+        ("unresolved_methods", json!(["rival"])),
+        ("unresolved_methods", Value::Null),
         ("claim", json!("other")),
         ("schema", Value::Null),
     ] {
@@ -799,18 +801,66 @@ async fn open_incomplete_or_mismatched_reviews_cannot_finish_even_with_support()
             .unwrap();
         assert_eq!(result["stop"], "unavailable", "{field}: {result}");
         assert!(result["attempts"][2]["error"].is_string());
+        assert_eq!(result["review_summary"]["is_error"], true);
+        assert!(result["review_summary"].get("evidence_coverage").is_none());
     }
+}
+
+#[tokio::test]
+async fn reviewing_history_after_collection_keeps_the_result_only_in_the_trace() {
+    let (mut session, task) = discovery_task();
+    let mut generator = RecordingGenerator::new(&[ASSESS, COLLECT, REVIEW, FINISH, UNAVAILABLE]);
+    let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    let historical = &result["calls"][2]["response"]["structuredContent"];
+    assert_eq!(historical["collection_id"], "native-collection");
+    assert_eq!(historical["evidence_coverage"], "covered");
+    assert_eq!(result["state_ids"]["collection_id"], "later");
+    assert_eq!(result["stop"], "unavailable");
+    assert!(result.get("accepted_review").is_none());
+    assert!(result.get("review_summary").is_none());
+    let prompt = generator.messages[3][1]["content"].as_str().unwrap();
+    assert!(prompt.contains(r#""current_review":false"#));
+    assert!(!prompt.contains(r#""evidence_coverage":"covered""#));
+}
+
+#[tokio::test]
+async fn explicit_review_of_incomplete_assessment_keeps_its_gaps_visible() {
+    let (mut session, task) = discovery_task();
+    session.responses.get_mut("eal_reason").unwrap()["structuredContent"]["complete"] =
+        json!(false);
+    let review = &mut session.reply["structuredContent"];
+    review["assessment_complete"] = json!(false);
+    review["evidence_coverage"] = json!("open");
+    review["unresolved_methods"] = json!(["rival"]);
+    let mut generator = script(&[ASSESS, REVIEW, FINISH, UNAVAILABLE]);
+    let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(result["stop"], "unavailable");
+    assert_eq!(result["review_summary"]["finish_permitted"], false);
+    assert_eq!(result["review_summary"]["evidence_coverage"], "open");
+    assert_eq!(
+        result["review_summary"]["unresolved_methods"],
+        json!(["rival"])
+    );
 }
 
 #[tokio::test]
 async fn collecting_again_reopens_a_reviewed_investigation() {
     let (mut session, task) = discovery_task();
-    let mut generator = script(&[ASSESS, REVIEW, COLLECT, FINISH, UNAVAILABLE]);
+    let mut generator = RecordingGenerator::new(&[ASSESS, REVIEW, COLLECT, FINISH, UNAVAILABLE]);
     let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
         .await
         .unwrap();
     assert_eq!(result["stop"], "unavailable");
     assert!(result["attempts"][3]["error"].is_string());
+    let before = generator.messages[2][1]["content"].as_str().unwrap();
+    let after = generator.messages[3][1]["content"].as_str().unwrap();
+    assert!(before.contains(r#""finish_permitted":true"#));
+    assert!(!after.contains(r#""finish_permitted":true"#));
+    assert!(result.get("review_summary").is_none());
 }
 
 #[tokio::test]

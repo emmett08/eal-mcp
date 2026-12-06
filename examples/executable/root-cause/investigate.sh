@@ -79,6 +79,9 @@ if [ "$action" = review ]; then
 else
   jq -e '
     .assessment_complete == true and .evidence_coverage == "covered" and
+    .undeclared_evidence == [] and .disconnected_evidence == [] and
+    .unresolved_evidence == [] and .missing_provenance == [] and
+    .inconclusive_reviews == [] and .unresolved_methods == [] and
     .claim_status == "supported" and .claims.attribution == "supported" and
     .assumptions.matching_builds.status == "supported" and
     .evidence.override.requirements == "not_met" and

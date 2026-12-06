@@ -232,7 +232,9 @@ pass the current `collection_id` to `eal_reason`. An operator can supply an
 initial collection ID. Each dispatched acquisition supersedes it, including
 an attempt that fails. The preceding assessment ID can remain available to
 explain history. Reading that explanation cannot change the active collection
-or qualify the old assessment for completion.
+or qualify the old assessment for completion. A historical review stays in
+the call trace. Only a review of the current assessment can populate
+`run.review_summary`.
 
 A model can call `eal_review_discovery` explicitly. If it proposes `finish`
 with a complete, current assessment awaiting review, the host spends that

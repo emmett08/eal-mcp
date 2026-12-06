@@ -417,3 +417,90 @@ fn absent_stale_or_mismatched_reviews_cannot_supply_a_verdict() {
         assert_eq!(report["evidence_coverage"], "open");
     }
 }
+
+#[test]
+fn an_unusable_rival_test_cannot_be_counted_as_a_negative_result() {
+    let case = Case::new("rival_method");
+    let source = format!(
+        r#"{SOURCE}
+context environment incident, max_age 3600, kind sample {{
+  evidence rival_sample {{
+    input {{"result":null}}
+    bind "/result" from override "/sample"
+    derive result
+    require true == true
+  }}
+  reasoning rival_test {{
+    method "inductive/1"
+    rationale "Check the lower confidence bound for the rival's frequency."
+  }}
+  claim rival {{
+    statement "The lower bound exceeds 0.8."
+    proposition {{
+      subject "rival"
+      quantity "probability"
+      unit "1"
+      scope "T17"
+      valid_from "2026-01-01T00:00:00Z"
+      valid_until "2030-01-01T00:00:00Z"
+      query {{"confidence":0.95}}
+      result lower > 0.8
+    }}
+  }}
+  argument assess_rival = [evidence rival_sample] via rival_test => rival binding rival_sample
+  objection alternate = [premises rival] -x> claim attribution
+}}
+"#
+    );
+    let trace = case.0.join("override.json");
+    let mut record: Value = serde_json::from_slice(&fs::read(&trace).unwrap()).unwrap();
+    let check = |source: &str| {
+        let execution = case.call(json!({"operation":"execute", "source":source,
+            "context":{},"claim":"repair","now":NOW}));
+        let report = case.call(json!({"operation":"review_discovery", "source":source,
+            "claim":"repair","assessment_id":execution["assessment"]["assessment_id"],
+            "required_evidence":["override"]}));
+        assert_eq!(report["assessment_complete"], true);
+        assert_eq!(report["claim_status"], "supported");
+        assert_eq!(report["objections"]["alternate"]["status"], "inactive");
+        assert_eq!(report["unresolved_evidence"], json!([]));
+        report
+    };
+    record["value"]["sample"] = json!({"successes":2});
+    fs::write(&trace, record.to_string()).unwrap();
+    let invalid = check(&source);
+    assert_eq!(
+        invalid["arguments"]["assess_rival"]["method_issue"],
+        "unusable_method"
+    );
+    assert_eq!(invalid["unresolved_methods"], json!(["assess_rival"]));
+    assert_eq!(invalid["evidence_coverage"], "open");
+
+    record["value"]["sample"]["trials"] = json!(100);
+    fs::write(&trace, record.to_string()).unwrap();
+    let negative = check(&source);
+    assert_eq!(
+        negative["arguments"]["assess_rival"]["binding_holds"],
+        false
+    );
+    assert_eq!(negative["unresolved_methods"], json!([]));
+    assert_eq!(negative["evidence_coverage"], "covered");
+
+    // A method predicate can fail separately from the bound proposition.
+    let with_test = |predicate: &str| {
+        source.replace(
+            r#"method "inductive/1""#,
+            &format!("method \"inductive/1\"\n    require {predicate}"),
+        )
+    };
+    let undecidable = check(&with_test("lower / (lower - lower) > 0.8"));
+    assert_eq!(
+        undecidable["arguments"]["assess_rival"]["method_issue"],
+        "unresolved_method_predicate"
+    );
+    assert_eq!(undecidable["evidence_coverage"], "open");
+    assert_eq!(
+        check(&with_test("lower > 0.8"))["evidence_coverage"],
+        "covered"
+    );
+}

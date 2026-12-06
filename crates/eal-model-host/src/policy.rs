@@ -276,7 +276,8 @@ pub fn summary(reply: &Value, tool: &str) -> Value {
 // next model turn. Only the full native result participates in admission.
 // Reserve space for finish_permitted, which only the host can determine.
 const REVIEW_BYTES: usize = 3000 - 32;
-const GAPS: [&str; 5] = [
+pub(crate) const GAPS: [&str; 6] = [
+    "unresolved_methods",
     "unresolved_evidence",
     "inconclusive_reviews",
     "missing_provenance",
@@ -336,7 +337,12 @@ fn discovery_summary(review: &Value) -> Value {
             result[key] = field.clone();
         }
     }
-    let gaps: BTreeSet<_> = GAPS.iter().flat_map(|key| ids(&review[key])).collect();
+    let methods: BTreeSet<_> = ids(&review["unresolved_methods"]).collect();
+    let gaps: BTreeSet<_> = GAPS
+        .iter()
+        .filter(|key| **key != "unresolved_methods")
+        .flat_map(|key| ids(&review[key]))
+        .collect();
     for key in GAPS {
         result["gap_counts"][key] = json!(ids(&review[key]).count());
         if let Some(first) = ids(&review[key]).next() {
@@ -354,19 +360,24 @@ fn discovery_summary(review: &Value) -> Value {
         .filter(|(_, v)| v["validation"].as_str().is_some_and(|id| gaps.contains(id)))
         .map(|(id, _)| id.as_str())
         .collect();
+    let method_reasons: BTreeSet<_> = rows(review, "arguments")
+        .filter(|(id, _)| methods.contains(id.as_str()))
+        .filter_map(|(_, v)| v["reasoning"].as_str())
+        .collect();
     let reasons: BTreeSet<_> = rows(review, "reasoning")
-        .filter(|(_, v)| depends(&v["backing"]))
+        .filter(|(id, v)| method_reasons.contains(id.as_str()) || depends(&v["backing"]))
         .map(|(id, _)| id.as_str())
         .collect();
-    let affected = |v: &Value| {
-        depends(&v["evidence"])
+    let affected = |id: &str, v: &Value| {
+        methods.contains(id)
+            || depends(&v["evidence"])
             || ids(&v["assumptions"]).any(|id| assumptions.contains(id))
             || v["reasoning"]
                 .as_str()
                 .is_some_and(|id| reasons.contains(id))
     };
     let conclusions: BTreeSet<_> = rows(review, "arguments")
-        .filter(|(_, v)| affected(v))
+        .filter(|(id, v)| affected(id, v))
         .filter_map(|(_, v)| v["conclusion"].as_str())
         .collect();
     let mut groups = Vec::new();
@@ -387,6 +398,9 @@ fn discovery_summary(review: &Value) -> Value {
             &[
                 "status",
                 "method_status",
+                "method_issue",
+                "binding_holds",
+                "verification_status",
                 "conclusion",
                 "evidence",
                 "premises",
@@ -404,7 +418,7 @@ fn discovery_summary(review: &Value) -> Value {
             "evidence" => gaps.contains(id),
             "assumptions" => assumptions.contains(id),
             "reasoning" => reasons.contains(id),
-            "arguments" => affected(v),
+            "arguments" => affected(id, v),
             _ => depends(&v["evidence"]) || ids(&v["premises"]).any(|p| conclusions.contains(p)),
         };
         let ranked = [true, false]

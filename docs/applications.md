@@ -114,7 +114,7 @@ Choose tool observations independently of the proposed explanation.
 For a calculation, list its observed inputs. An investigation might require a
 deployed revision check and a replay that distinguishes two possible causes.
 The review matches retained observations to those IDs, flags inconclusive scoped
-reviews and examines all evidence on the claim's support and objection paths. It reads the historical assessment
+reviews and unresolved methods, and examines all evidence on the claim's support and objection paths. It reads the historical assessment
 without running collectors. Reassess after collecting new observations. An
 omission from both the source and the list still needs independent review.
 

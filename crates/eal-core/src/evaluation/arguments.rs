@@ -1,11 +1,11 @@
 //! Assess local method applications before their support/attack labels are decided.
 mod input;
-use super::{name_repr, predicate, status};
+use super::{name_repr, predicate_check, status};
 use crate::{
     canonical,
     methods::{self, MethodRegistry},
     propositions,
-    semantic::{Argument, Claim, Program},
+    semantic::{Argument, Claim, Program, Reasoning},
 };
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -223,18 +223,7 @@ fn compute_argument(
     let method = &program.reasoning[&argument.reasoning];
     if method.transfer.is_some() {
         let mut outcome = crate::scope_transfer::computation(program, argument);
-        let checks: Vec<_> = method
-            .predicates
-            .iter()
-            .map(|p| predicate(p, &outcome["details"], &program.limits))
-            .collect();
-        let usable = checks.iter().all(|(ok, _)| *ok);
-        outcome["predicates"] = json!(
-            checks
-                .into_iter()
-                .map(|(ok, reason)| json!({"holds":ok,"reason":reason}))
-                .collect::<Vec<_>>()
-        );
+        let usable = check_predictions(program, method, &mut outcome);
         return Ok((outcome, usable));
     }
     let mut source_ids: BTreeSet<_> = argument
@@ -347,20 +336,26 @@ fn compute_argument(
     if computation["status"] != "supported" {
         return Ok((computation, false));
     }
-    let checks: Vec<_> = method
-        .predicates
-        .iter()
-        .map(|p| predicate(p, &computation["details"], &program.limits))
-        .collect();
-    let usable = checks.iter().all(|(ok, _)| *ok)
+    let usable = check_predictions(program, method, &mut computation)
         && binding
             .as_ref()
             .is_none_or(|trace| trace["status"] == "supported");
-    computation["predicates"] = json!(
-        checks
-            .into_iter()
-            .map(|(ok, reason)| json!({"holds":ok,"reason":reason}))
-            .collect::<Vec<_>>()
-    );
     Ok((computation, usable))
+}
+
+/// Keep decidability alongside truth so a failed comparison can be distinguished
+/// from a measured negative when reviewing the retained argument.
+fn check_predictions(program: &Program, method: &Reasoning, computation: &mut Value) -> bool {
+    let mut usable = true;
+    let checks = method
+        .predicates
+        .iter()
+        .map(|p| {
+            let check = predicate_check(p, &computation["details"], &program.limits);
+            usable &= check.holds;
+            json!({"holds":check.holds, "comparable":check.comparable, "reason":check.reason})
+        })
+        .collect();
+    computation["predicates"] = Value::Array(checks);
+    usable
 }

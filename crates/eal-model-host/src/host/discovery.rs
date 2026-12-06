@@ -99,7 +99,10 @@ impl Discovery {
     // A model trained before the review tool existed may repeatedly propose
     // finish. Only the host's current assessment can trigger this read.
     pub fn awaiting_review(&self) -> bool {
-        self.assessment.is_some() && self.review_feedback.is_none()
+        self.assessment
+            .as_ref()
+            .is_some_and(|a| a["assessment_complete"] == true)
+            && self.review_feedback.is_none()
     }
 
     pub fn permits_repeat(&self, identity: &str) -> bool {
@@ -111,7 +114,6 @@ impl Discovery {
     pub fn record(
         &mut self,
         tool: &str,
-        args: &Value,
         identity: &str,
         result: Option<&Value>,
         state: &mut HostState,
@@ -158,8 +160,6 @@ impl Discovery {
                 state.insert("assessment_id".into(), id.into());
             }
             self.assessment = self.identity(assessment, state);
-        } else if tool == "eal_review_discovery" {
-            self.accepted = self.match_review(args, result, state);
         }
     }
 
@@ -168,7 +168,6 @@ impl Discovery {
     // stages, including the assessment of an operator-supplied collection.
     fn identity(&self, assessment: &Value, state: &HostState) -> Option<Value> {
         if assessment["valid"] != true
-            || assessment["complete"] != true
             || assessment.get("collection_id") != state.get("collection_id")
             || self
                 .collected_source
@@ -178,8 +177,11 @@ impl Discovery {
             return None;
         }
         let claim = state["claim"].as_str()?;
-        let mut identity =
-            json!({"claim":claim, "claim_status":text(&assessment["claims"][claim], "status")?});
+        let mut identity = json!({
+            "claim":claim,
+            "claim_status":text(&assessment["claims"][claim], "status")?,
+            "assessment_complete":assessment["complete"].as_bool()?
+        });
         for key in [
             "collection_id",
             "assessment_id",
@@ -193,32 +195,64 @@ impl Discovery {
         Some(identity)
     }
 
-    fn match_review(&self, args: &Value, review: &Value, state: &HostState) -> Option<Value> {
-        let identity = self.assessment.as_ref()?;
-        if ["source", "claim", "required_evidence", "assessment_id"]
-            .iter()
-            .any(|k| args.get(*k) != state.get(*k))
-            || review["schema"] != "EAL/discovery-review/1"
-            || review["assessment_complete"] != true
-            || review["evidence_coverage"] != "covered"
-            || [
-                "undeclared_evidence",
-                "disconnected_evidence",
-                "unresolved_evidence",
-                "missing_provenance",
-                "inconclusive_reviews",
-            ]
-            .iter()
-            .any(|key| !review[*key].as_array().is_some_and(Vec::is_empty))
-            || required(&review["required_evidence"])? != required(&state["required_evidence"])?
-            || identity.as_object()?.iter().any(|(k, v)| &review[k] != v)
-        {
-            return None;
+    pub fn record_review(
+        &mut self,
+        args: &Value,
+        result: Option<&Value>,
+        state: &HostState,
+        summary: &mut Value,
+    ) {
+        // Historical responses remain in the call trace. Keep their conclusions
+        // out of the current investigation and its model-facing feedback.
+        let Some(identity) = self
+            .assessment
+            .as_ref()
+            .filter(|current| current["assessment_id"] == args["assessment_id"])
+        else {
+            *summary = json!({"tool":"eal_review_discovery","current_review":false,
+                "assessment_id":args["assessment_id"],"finish_permitted":false,
+                "operator_full_report":"run.calls[].response.structuredContent"});
+            return;
+        };
+        self.accepted = None;
+        if let Some(review) = result {
+            if matches_assessment(identity, args, review, state) {
+                if review["assessment_complete"] == true && review["evidence_coverage"] == "covered"
+                {
+                    let mut accepted = identity.clone();
+                    accepted["required_evidence"] = review["required_evidence"].clone();
+                    self.accepted = Some(accepted);
+                }
+            } else {
+                *summary = json!({"tool":"eal_review_discovery","is_error":true,
+                    "error":"Review is inconsistent with the current assessment or its gap lists. Inspect the full response in the call trace."});
+            }
         }
-        let mut accepted = identity.clone();
-        accepted["required_evidence"] = review["required_evidence"].clone();
-        Some(accepted)
+        summary["finish_permitted"] = json!(self.accepted.is_some());
+        self.review_feedback = Some(summary.clone());
     }
+}
+
+fn matches_assessment(identity: &Value, args: &Value, review: &Value, state: &HostState) -> bool {
+    if ["source", "claim", "required_evidence", "assessment_id"]
+        .iter()
+        .any(|k| args.get(*k) != state.get(*k))
+        || review["schema"] != "EAL/discovery-review/1"
+        || required(&review["required_evidence"]) != required(&state["required_evidence"])
+        || identity
+            .as_object()
+            .is_none_or(|fields| fields.iter().any(|(k, v)| &review[k] != v))
+    {
+        return false;
+    }
+    let mut covered = true;
+    for key in crate::policy::GAPS {
+        let Some(gaps) = review[key].as_array() else {
+            return false;
+        };
+        covered &= gaps.is_empty();
+    }
+    review["evidence_coverage"] == if covered { "covered" } else { "open" }
 }
 
 // A retained access failure is distinguishable from an uncertain dispatch,
