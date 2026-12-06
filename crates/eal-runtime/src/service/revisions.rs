@@ -2,7 +2,7 @@
 //! No suggestion is evidence, a changed assessment or authority to finish.
 use super::{Program, ReasoningService, Value, json};
 use crate::requirements::Requirements;
-use eal_core::{ExecutionLimits, canonical::check_record_budget};
+use eal_core::{ExecutionLimits, json::check_record_budget};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod diagnostics;

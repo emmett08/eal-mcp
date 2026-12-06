@@ -70,11 +70,6 @@ pub fn python_float_repr(value: f64) -> String {
     }
 }
 
-/// Check byte, depth and node limits without allocating a second encoded record.
-pub fn check_record_budget(value: &Value, limits: &ExecutionLimits) -> Result<(), String> {
-    canonical_json_footprint(value, limits).map(|_| ())
-}
-
 pub fn canonical_json_bytes(value: &Value, limits: &ExecutionLimits) -> Result<Vec<u8>, String> {
     limits.validate()?;
     let mut output = Vec::new();
