@@ -1,0 +1,294 @@
+{
+  "revision": "d75b0b782dfe968c259b5eec1c58eb5539364765",
+  "task_sha256": "560ec1e9553629f41720a838326958e5bd0719dfd4ae8e4eb73918fa94f244ad",
+  "runs": {
+    "present": {
+      "trace_sha256": "c9c7218f8a8d5cb6ef01542f70b6eb13d60668ab14607ff8f58116c88f729106",
+      "max_steps": 6,
+      "max_new_tokens": 160,
+      "allowed_tools": [
+        "eal_execute",
+        "eal_review_discovery"
+      ],
+      "host_variant": {
+        "prompt": "baseline",
+        "completion_guard": "baseline",
+        "canonical_call_identity": true,
+        "requires_discovery_review": true,
+        "allow_discovery_retry": false
+      },
+      "stop": "finished",
+      "tool_dispatches": 2,
+      "state_ids": {
+        "collection_id": "120a96cc-65f3-4a2b-bf96-ea839348badd",
+        "assessment_id": "a6d53bbe-e630-42c1-9610-282789ce6b57"
+      },
+      "attempts": [
+        {
+          "proposal": "{\"tool\":\"eal_execute\",\"arguments\":{\"source\":{\"$state\":\"source\"},\"context\":{\"$state\":\"context\"},\"claim\":{\"$state\":\"claim\"},\"now\":{\"$state\":\"now\"}}}",
+          "input": 742,
+          "output": 39,
+          "eos": true,
+          "host_tool": null,
+          "refusal": null
+        },
+        {
+          "proposal": "{\"finish\":true}",
+          "input": 1373,
+          "output": 6,
+          "eos": true,
+          "host_tool": "eal_review_discovery",
+          "refusal": null
+        },
+        {
+          "proposal": "{\"finish\":true}",
+          "input": 1852,
+          "output": 6,
+          "eos": true,
+          "host_tool": null,
+          "refusal": null
+        }
+      ],
+      "calls": [
+        {
+          "tool": "eal_execute",
+          "initiated_by": "model"
+        },
+        {
+          "tool": "eal_review_discovery",
+          "initiated_by": "host"
+        }
+      ],
+      "review": {
+        "claim": "repair",
+        "claims": {
+          "attribution": "supported",
+          "configured_delay": "unsupported",
+          "diagnosis": "supported",
+          "repair": "supported"
+        },
+        "assessment_complete": true,
+        "evidence_coverage": "covered",
+        "unresolved_evidence": [],
+        "missing_provenance": [],
+        "finish_permitted": true
+      },
+      "accepted_review": {
+        "claim": "repair",
+        "claim_status": "supported",
+        "assessment_complete": true,
+        "collection_id": "120a96cc-65f3-4a2b-bf96-ea839348badd",
+        "assessment_id": "a6d53bbe-e630-42c1-9610-282789ce6b57",
+        "source_digest": "98c90e73dda586d0d68d2a2ebc521c5eecda9a4ab638be42ced6cb5c45cfb9d7",
+        "context_fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "method_registry_fingerprint": "82fe44f60f97d7052adcf707922710a3787eedd73a7195c3d45848e57505b008",
+        "assessed_at": "2026-11-15T09:01:00Z",
+        "required_evidence": [
+          "deployment",
+          "override",
+          "patch_replay",
+          "regression",
+          "replay",
+          "specification"
+        ]
+      },
+      "handoff": null
+    },
+    "absent": {
+      "trace_sha256": "db5e2abca90800c86cfd0d650198d89494eb68bae6992f4d4c4609b73f28e987",
+      "max_steps": 6,
+      "max_new_tokens": 160,
+      "allowed_tools": [
+        "eal_execute",
+        "eal_review_discovery"
+      ],
+      "host_variant": {
+        "prompt": "baseline",
+        "completion_guard": "baseline",
+        "canonical_call_identity": true,
+        "requires_discovery_review": true,
+        "allow_discovery_retry": false
+      },
+      "stop": "stalled",
+      "tool_dispatches": 2,
+      "state_ids": {
+        "collection_id": "f9cd3f99-8e65-4f02-8e60-d7f4de60218d",
+        "assessment_id": "4ce73a36-3e6a-45c5-a099-d692532bddcb"
+      },
+      "attempts": [
+        {
+          "proposal": "{\"tool\":\"eal_execute\",\"arguments\":{\"source\":{\"$state\":\"source\"},\"context\":{\"$state\":\"context\"},\"claim\":{\"$state\":\"claim\"},\"now\":{\"$state\":\"now\"}}}",
+          "input": 742,
+          "output": 39,
+          "eos": true,
+          "host_tool": null,
+          "refusal": null
+        },
+        {
+          "proposal": "{\"finish\":true}",
+          "input": 1387,
+          "output": 6,
+          "eos": true,
+          "host_tool": "eal_review_discovery",
+          "refusal": null
+        },
+        {
+          "proposal": "{\"finish\":true}",
+          "input": 1887,
+          "output": 6,
+          "eos": true,
+          "host_tool": null,
+          "refusal": "finish requires eal_review_discovery for the latest assessment with complete computation and covered evidence. Resolve open checks or describe the blocker"
+        },
+        {
+          "proposal": "{\"finish\":true}",
+          "input": 1918,
+          "output": 6,
+          "eos": true,
+          "host_tool": null,
+          "refusal": "finish requires eal_review_discovery for the latest assessment with complete computation and covered evidence. Resolve open checks or describe the blocker"
+        }
+      ],
+      "calls": [
+        {
+          "tool": "eal_execute",
+          "initiated_by": "model"
+        },
+        {
+          "tool": "eal_review_discovery",
+          "initiated_by": "host"
+        }
+      ],
+      "review": {
+        "claim": "repair",
+        "claims": {
+          "attribution": "unsupported",
+          "configured_delay": "unsupported",
+          "diagnosis": "supported",
+          "repair": "unsupported"
+        },
+        "assessment_complete": true,
+        "evidence_coverage": "open",
+        "unresolved_evidence": [
+          "override",
+          "wire_path"
+        ],
+        "missing_provenance": [
+          "override"
+        ],
+        "finish_permitted": false
+      },
+      "accepted_review": null,
+      "handoff": {
+        "origin": "host",
+        "model_report": null,
+        "acquisition_failures": [
+          {
+            "evidence_id": "override",
+            "tool": "decision_trace",
+            "error_type": "FileNotFoundError"
+          }
+        ],
+        "next_steps": [
+          "Inspect the failed acquisition of \"override\" assigned to \"decision_trace\" and check its inputs. Obtain the observation for the original scope and verify its provenance before relying on it.",
+          "For override, check [\"used_override\"] against the predicates in the original declaration.",
+          "For wire_path, check [\"used_override\",\"selected_source\",\"decoder_input\",\"decoder_unit\",\"applied_scale\",\"decoded_ms\"] against the predicates in the original declaration.",
+          "Work through the listed gaps and their dependencies. Check affected assumptions, methods and competing explanations against the original declarations.",
+          "Collect again if observations must change. Reassess and review the required evidence in a new run. Keep the conclusion open until those checks justify it."
+        ]
+      }
+    },
+    "recovered": {
+      "trace_sha256": "bb616045f06e8bf876c005d814a0ae4a60ab8a28a93333fdcecd5645fe539177",
+      "max_steps": 6,
+      "max_new_tokens": 160,
+      "allowed_tools": [
+        "eal_execute",
+        "eal_review_discovery"
+      ],
+      "host_variant": {
+        "prompt": "baseline",
+        "completion_guard": "baseline",
+        "canonical_call_identity": true,
+        "requires_discovery_review": true,
+        "allow_discovery_retry": false
+      },
+      "stop": "finished",
+      "tool_dispatches": 2,
+      "state_ids": {
+        "collection_id": "a946754c-3d77-4b86-ad02-9962b6df8a9c",
+        "assessment_id": "efb66914-d9a8-48ef-96aa-013c4d39fbed"
+      },
+      "attempts": [
+        {
+          "proposal": "{\"tool\":\"eal_execute\",\"arguments\":{\"source\":{\"$state\":\"source\"},\"context\":{\"$state\":\"context\"},\"claim\":{\"$state\":\"claim\"},\"now\":{\"$state\":\"now\"}}}",
+          "input": 742,
+          "output": 39,
+          "eos": true,
+          "host_tool": null,
+          "refusal": null
+        },
+        {
+          "proposal": "{\"finish\":true}",
+          "input": 1373,
+          "output": 6,
+          "eos": true,
+          "host_tool": "eal_review_discovery",
+          "refusal": null
+        },
+        {
+          "proposal": "{\"finish\":true}",
+          "input": 1852,
+          "output": 6,
+          "eos": true,
+          "host_tool": null,
+          "refusal": null
+        }
+      ],
+      "calls": [
+        {
+          "tool": "eal_execute",
+          "initiated_by": "model"
+        },
+        {
+          "tool": "eal_review_discovery",
+          "initiated_by": "host"
+        }
+      ],
+      "review": {
+        "claim": "repair",
+        "claims": {
+          "attribution": "supported",
+          "configured_delay": "unsupported",
+          "diagnosis": "supported",
+          "repair": "supported"
+        },
+        "assessment_complete": true,
+        "evidence_coverage": "covered",
+        "unresolved_evidence": [],
+        "missing_provenance": [],
+        "finish_permitted": true
+      },
+      "accepted_review": {
+        "claim": "repair",
+        "claim_status": "supported",
+        "assessment_complete": true,
+        "collection_id": "a946754c-3d77-4b86-ad02-9962b6df8a9c",
+        "assessment_id": "efb66914-d9a8-48ef-96aa-013c4d39fbed",
+        "source_digest": "98c90e73dda586d0d68d2a2ebc521c5eecda9a4ab638be42ced6cb5c45cfb9d7",
+        "context_fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "method_registry_fingerprint": "82fe44f60f97d7052adcf707922710a3787eedd73a7195c3d45848e57505b008",
+        "assessed_at": "2026-11-15T09:01:00Z",
+        "required_evidence": [
+          "deployment",
+          "override",
+          "patch_replay",
+          "regression",
+          "replay",
+          "specification"
+        ]
+      },
+      "handoff": null
+    }
+  }
+}

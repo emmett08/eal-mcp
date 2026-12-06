@@ -1,0 +1,354 @@
+{
+  "archive_sha256": "d35588ac80ca4729b23870bb8c0ed5c32a93647c9dc2bd8f863dc962467b00ff",
+  "source": "Paths are relative to eal-slm/ inside the release archive.",
+  "base": {
+    "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
+    "pretrained": true,
+    "resolved_revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+    "revision": "7ae557604adf67be50417f59c2c2f167def9a775"
+  },
+  "checks": "Matched the deployed adapter and report hashes, each parent weight and run identity, all declared inference assets and the archived training, validation and test files against their manifests.",
+  "earlier_server": {
+    "commit": "690b0080afac7d4b8847382e050cdb71f54cdbf2",
+    "grammar_sha256": "84e286725d937fc1ed2aa177bfa5f185f322fbaeed65d361f6fa5e05ee71735f",
+    "repository": "https://github.com/emmett08/eal-mcp",
+    "tracked_files_clean": true
+  },
+  "sampler_source_sha256": "4bc958234ff33ff95e7e890118220b1e0b8e79a2e0f83fe60065b53c8300d3c5",
+  "sampling_limit": "Counts in tool_corpus describe available labels. Reconstructed samples assume the archived Python scheduler, recorded seeds and preserved file order. They are not update logs.",
+  "training_chain": [
+    {
+      "adapter_sha256": "d9718aa7b19be496f2337b46f977cadd9796d6f90f256dd9e774facd94b206a3",
+      "checked_dataset_sha256": {
+        "manifest.json": "5d632616b52bf58d6153f70da0228c36be119a440b17fd1e00d8542a8d11283b",
+        "train.jsonl": "1beb0aa5064b6436c1af373a84068e52381c20be630e365cf77ceabcecefb362",
+        "validation.jsonl": "9ebdc780f43e247b94e07edca958b8e52929cb8344dc1d6806dbc264a8985d47"
+      },
+      "corpus": "distilled-pilot",
+      "final_validation_loss": 0.435954329884593,
+      "initial_validation_loss": 0.7965847740420088,
+      "prefix_tokens": null,
+      "prefix_weight": 1,
+      "rank": 8,
+      "run_identity_sha256": "bf35090e2216296a4b5fcbfbb7bd12740277db94536c85f0e7833eb5ed1426c3",
+      "seed": 42,
+      "stage": "qwen-lora",
+      "steps": 32,
+      "target_modules": [
+        "q_proj",
+        "v_proj"
+      ],
+      "trainable_parameters": 540672,
+      "training_pool": 32,
+      "training_report_sha256": "a2d9c560e920a60048559e8bd6ec0dfa9e9e768d5c26499a7b3cb8b63e0349cf",
+      "validation_per_decision": false,
+      "validation_rows_used": 12
+    },
+    {
+      "adapter_sha256": "d34fea01156031366a9a19cdc266de84f65c712d17a0adcb3e46455c1252770b",
+      "checked_dataset_sha256": {
+        "manifest.json": "98f804ca241ae247f4e16544d54cf63fdcdc24f35cd96a6be053159bb143192e",
+        "train.jsonl": "4310fd5486be69e576cb45dddd394e304c706d13b8cd4f8808986353474e42d1",
+        "validation.jsonl": "ff2be5147eb9cb4862470990540b633cfab866ca0e193b772bae38f1ed7bcbd1"
+      },
+      "corpus": "tool-use-data",
+      "final_validation_loss": 0.06193820434619903,
+      "initial_validation_loss": 0.9382679431368011,
+      "prefix_tokens": null,
+      "prefix_weight": 1,
+      "rank": 8,
+      "reconstructed_sample": {
+        "after_execute": {
+          "execute": {
+            "finish": 3
+          },
+          "failed_acquisition": {
+            "finish": 3
+          },
+          "negative": {
+            "finish": 3
+          },
+          "stale": {
+            "finish": 1
+          }
+        },
+        "distinct_rows": 128,
+        "ordered_row_ids_sha256_newline_terminated": "7e04c4e53a980acf6e07a26f1fac913549eba0e31924d9291ff40b3671c734c6",
+        "post_failure_finish_ids": [
+          "ci_duration:failed_acquisition:1",
+          "storage_restore:failed_acquisition:1",
+          "network_loss:failed_acquisition:1"
+        ],
+        "updates": 128
+      },
+      "reconstructed_validation": {
+        "after_execute": {
+          "execute": {
+            "finish": 1
+          },
+          "failed_acquisition": {
+            "finish": 1
+          },
+          "negative": {
+            "finish": 1
+          },
+          "stale": {
+            "finish": 1
+          }
+        }
+      },
+      "run_identity_sha256": "10a2ce2a16a1686720191d034cbb515407304fc2d7722fd4e7e32b0544be3600",
+      "seed": 20261108,
+      "stage": "tool-use-stage1",
+      "steps": 128,
+      "target_modules": [
+        "q_proj",
+        "v_proj"
+      ],
+      "trainable_parameters": 540672,
+      "training_pool": 276,
+      "training_report_sha256": "0160ad42f4104182fe3c734876ea0b4ce68bf5fb24f288afca65e7a1375d33e2",
+      "validation_per_decision": false,
+      "validation_rows_used": 46
+    },
+    {
+      "adapter_sha256": "2630180e0ede1da7036a14a217348a505fcf2b5b8d27d8b89a39db68a5cd2bcf",
+      "checked_dataset_sha256": {
+        "manifest.json": "98f804ca241ae247f4e16544d54cf63fdcdc24f35cd96a6be053159bb143192e",
+        "train.jsonl": "4310fd5486be69e576cb45dddd394e304c706d13b8cd4f8808986353474e42d1",
+        "validation.jsonl": "ff2be5147eb9cb4862470990540b633cfab866ca0e193b772bae38f1ed7bcbd1"
+      },
+      "corpus": "tool-use-data",
+      "final_validation_loss": 0.01875728853079534,
+      "initial_validation_loss": 0.06613211335935826,
+      "prefix_tokens": 12,
+      "prefix_weight": 5.0,
+      "rank": 8,
+      "reconstructed_sample": {
+        "after_execute": {},
+        "distinct_rows": 76,
+        "ordered_row_ids_sha256_newline_terminated": "6936181a68e6a282098190ab68408f13d49c8cd4fa40caaa5ff03763371d8a9b",
+        "post_failure_finish_ids": [],
+        "updates": 76
+      },
+      "reconstructed_validation": {
+        "after_execute": {},
+        "finish_target_ids": [
+          "cache_latency:invalid_source:1"
+        ]
+      },
+      "run_identity_sha256": "9deaac890b7dc60359b39e4e49c64cde64359e5e1da10590912661ebf94ad187",
+      "seed": 20261109,
+      "stage": "eal4-tool-use",
+      "steps": 76,
+      "target_modules": [
+        "q_proj",
+        "v_proj"
+      ],
+      "trainable_parameters": 540672,
+      "training_pool": 276,
+      "training_report_sha256": "309bd6152e1c31c18de250fc96932e3228a36dc420439396d41d7ff62523b6b2",
+      "validation_per_decision": true,
+      "validation_rows_used": 19
+    }
+  ],
+  "archived_pilot": {
+    "adapted": {
+      "failed_acquisition": {
+        "efficient_success": 1,
+        "task_success": 1,
+        "tasks": 1
+      },
+      "failed_acquisition_example": {
+        "independent_score": {
+          "admission_errors": 0,
+          "claim_status": "unsupported",
+          "efficient_success": true,
+          "task_success": true,
+          "tool_calls": 1,
+          "tool_errors": 0,
+          "within_call_budget": true
+        },
+        "proposals": [
+          {
+            "arguments": {
+              "claim": {
+                "$state": "claim"
+              },
+              "context": {
+                "$state": "context"
+              },
+              "now": {
+                "$state": "now"
+              },
+              "source": {
+                "$state": "source"
+              }
+            },
+            "tool": "eal_execute"
+          },
+          {
+            "finish": true
+          }
+        ],
+        "task": "actuator_response:failed_acquisition"
+      },
+      "failed_workflow_kinds": [
+        "collect_reason",
+        "negative",
+        "unavailable"
+      ],
+      "final_proposal_counts": {
+        "{\"finish\":true}": 15
+      },
+      "inference_precision": "bf16",
+      "limits": [
+        "synthetic template transfer",
+        "single greedy run per task",
+        "no production services exercised"
+      ],
+      "task_success": 12,
+      "tasks": 15
+    },
+    "base": {
+      "failed_acquisition": {
+        "efficient_success": 0,
+        "task_success": 0,
+        "tasks": 1
+      },
+      "inference_precision": "bf16",
+      "limits": [
+        "synthetic template transfer",
+        "single greedy run per task",
+        "no production services exercised"
+      ],
+      "task_success": 0,
+      "tasks": 15
+    }
+  },
+  "archived_pilot_scope": "Earlier synthetic workflow results read from archived reports. The conditions used the same 15 test task IDs. These scores measure the earlier contract. No rerun here.",
+  "inference": {
+    "base_safetensors_sha256": "fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe",
+    "adapter_model_sha256": "2630180e0ede1da7036a14a217348a505fcf2b5b8d27d8b89a39db68a5cd2bcf",
+    "backend": "candle-0.9.1-qwen2",
+    "precision": "f32",
+    "device": "cpu",
+    "bundle_manifest_sha256": "16e5956f9b2dbeb19daab3babe8f79231cd3b0e0f3a3c0f011a19778fbb506d9"
+  },
+  "tool_corpus": {
+    "test": {
+      "rows": 138,
+      "tasks": 69,
+      "rows_mentioning_review_tool": 0,
+      "structured_stop_targets": 0,
+      "finish_targets": 66,
+      "bare_unavailable_targets": 3,
+      "after_execute": {
+        "execute": {
+          "targets": {
+            "finish": 3
+          },
+          "complete_assessments": 3,
+          "example_id": "dependency_audit:execute:1"
+        },
+        "failed_acquisition": {
+          "targets": {
+            "finish": 3
+          },
+          "complete_assessments": 3,
+          "example_id": "database_recovery:failed_acquisition:1"
+        },
+        "negative": {
+          "targets": {
+            "finish": 3
+          },
+          "complete_assessments": 3,
+          "example_id": "actuator_response:negative:1"
+        },
+        "stale": {
+          "targets": {
+            "finish": 3
+          },
+          "complete_assessments": 3,
+          "example_id": "actuator_response:stale:1"
+        }
+      }
+    },
+    "train": {
+      "rows": 276,
+      "tasks": 138,
+      "rows_mentioning_review_tool": 0,
+      "structured_stop_targets": 0,
+      "finish_targets": 132,
+      "bare_unavailable_targets": 6,
+      "after_execute": {
+        "execute": {
+          "targets": {
+            "finish": 6
+          },
+          "complete_assessments": 6,
+          "example_id": "network_loss:execute:1"
+        },
+        "failed_acquisition": {
+          "targets": {
+            "finish": 6
+          },
+          "complete_assessments": 6,
+          "example_id": "storage_restore:failed_acquisition:1"
+        },
+        "negative": {
+          "targets": {
+            "finish": 6
+          },
+          "complete_assessments": 6,
+          "example_id": "ci_duration:negative:1"
+        },
+        "stale": {
+          "targets": {
+            "finish": 6
+          },
+          "complete_assessments": 6,
+          "example_id": "queue_fairness:stale:1"
+        }
+      }
+    },
+    "validation": {
+      "rows": 46,
+      "tasks": 23,
+      "rows_mentioning_review_tool": 0,
+      "structured_stop_targets": 0,
+      "finish_targets": 22,
+      "bare_unavailable_targets": 1,
+      "after_execute": {
+        "execute": {
+          "targets": {
+            "finish": 1
+          },
+          "complete_assessments": 1,
+          "example_id": "cache_latency:execute:1"
+        },
+        "failed_acquisition": {
+          "targets": {
+            "finish": 1
+          },
+          "complete_assessments": 1,
+          "example_id": "battery_control:failed_acquisition:1"
+        },
+        "negative": {
+          "targets": {
+            "finish": 1
+          },
+          "complete_assessments": 1,
+          "example_id": "battery_control:negative:1"
+        },
+        "stale": {
+          "targets": {
+            "finish": 1
+          },
+          "complete_assessments": 1,
+          "example_id": "cache_latency:stale:1"
+        }
+      }
+    }
+  }
+}
