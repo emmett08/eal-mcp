@@ -62,16 +62,20 @@ routes and check it in the decision to act.
 
 `EAL/revision-advice/1` echoes the assessment, collection, source, context,
 method and time identities. The report normalises lists and alternatives by
-sorting and removing duplicates. `condition_results` maps each named condition
-to `met`, `not_met` or `unresolved` at assessment time. Compare the following
-fields separately.
+sorting and removing duplicates. `condition_results` maps each named evidence
+test to `met`, `not_met` or `unresolved` at assessment time.
+`unmet_condition_indices` lists every group with no passing alternative,
+even when the search stops early. Indices start at zero in the returned
+`necessary_conditions`. Check the individual results before interpreting a
+group. An unresolved test can still pass once the missing evidence arrives.
 
 | Field | Question answered |
 | --- | --- |
 | `assessment_complete` and `claim_status` | Did evaluation finish and what did it conclude under the authored rules? |
 | `evidence_coverage` | When an inventory was supplied, did the discovery checks cover it and settle the declared tests? |
 | `analysis_complete`, `analysis_limits` | Did the adviser finish its implemented checks on a complete assessment within the traversal allowance? |
-| `omitted_suggestions`, `suggestions_complete` | How many generated items fell outside the requested count? The flag also requires complete analysis. When traversal stops early, further findings are unknown. |
+| `omitted_suggestions`, `suggestions_complete` | How many generated items did the count or size limit exclude? The flag also requires complete analysis. When traversal stops early, further findings are unknown. |
+| `report_budget_limited` | Did the record size, depth or node limit shorten the list further? The adviser keeps whole items in priority order. If the report cannot fit even with an empty list, the operation returns an error. |
 
 Each item gives a stable `rule`, a `basis`, a `target`, supporting details in
 `observed`, a `finding`, a proposed `action` and a `verify` test. Smaller
@@ -91,6 +95,7 @@ derivation. Follow its witness to find the premise that warrants revision.
 | Finding | What to do |
 | --- | --- |
 | `required_condition_bypassed` | A complete assessment supports the claim through the reported arguments although no alternative in one caller condition passed. Inspect the failed or unresolved result and check that the caller's condition is warranted. |
+| `support_without_required_result` | The same discrepancy is known at the claim level, but the search could not trace a complete route. Inspect the retained explanation before attributing the discrepancy to a particular argument. |
 | `possible_condition_bypass` | A structural route omits the explicit positive requirement. Other predicates, methods or objections could still prevent support. Test the route under changed observations. |
 | `compare_support_routes` | Two applications with the same conclusion, reasoning and binding cite different direct inputs, one a strict subset of the other. Check whether the additional test is indispensable or the shorter argument has independent justification. |
 | Inventory, acquisition, scope or method gap | Inspect the identified source, time, binding or comparison. Resolve the earliest missing input. An undefined comparison leaves the question open. |
@@ -110,11 +115,15 @@ never requires to pass.
 An observed finding uses supported arguments in the retained assessment,
 which already accounts for challenges. A structural finding can include
 inactive routes. Neither calculation simulates a different incident. The
-search keeps one witness per premise and bounds work using `composed_edges`.
-A witness illustrates a route. Other derivations may exist. Condition and
-method indices start at zero. Use the returned order for condition indices.
-Inspect per-item omission counts for shortened alternatives, arguments or
-input details even when all suggestions fit. Host JSON budgets still apply.
+search checks observed discrepancies first, keeps one witness per premise
+and bounds work using `composed_edges`. A witness illustrates a route.
+Other derivations may exist. Method indices start at zero.
+
+Inspect per-item omission counts even when all suggestions fit. Each route
+detail list shows at most 16 whole identifiers totalling at most 2,048 UTF-8
+bytes. Use the condition index to recover the full group. Diagnostics show
+up to eight direct predicate failures. A null failure omission count means
+the retained assessment lacks the detail needed to count them.
 
 ### Check what the source leaves implicit
 

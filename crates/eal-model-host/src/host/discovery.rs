@@ -10,6 +10,7 @@ pub(super) struct Discovery {
     collected_source: Option<Value>,
     pub(super) assessment: Option<Value>,
     pub(super) review_call: Option<usize>,
+    pub(super) advice_call: Option<usize>,
     pub accepted: Option<Value>,
     pub review_feedback: Option<Value>,
     retry_remaining: bool,
@@ -131,6 +132,7 @@ impl Discovery {
         if acquires(tool) || tool == "eal_reason" {
             self.review_feedback = None;
             self.review_call = None;
+            self.advice_call = None;
         }
         if acquires(tool) {
             self.assessment = None;
@@ -177,7 +179,7 @@ impl Discovery {
     // the task's submitted time. Compare the exact returned identities across
     // stages, including the assessment of an operator-supplied collection.
     fn identity(&self, assessment: &Value, state: &HostState) -> Option<Value> {
-        if assessment["valid"] != true
+        if text(assessment, "collection_id").is_none()
             || assessment.get("collection_id") != state.get("collection_id")
             || self
                 .collected_source
@@ -186,14 +188,23 @@ impl Discovery {
         {
             return None;
         }
-        let claim = state["claim"].as_str()?;
+        Self::assessment_identity(assessment, state)
+    }
+
+    // Ordinary advice also checks the full identity when this run made the
+    // assessment. In that mode the service can reason without a collection.
+    pub(super) fn assessment_identity(assessment: &Value, state: &HostState) -> Option<Value> {
+        if assessment["valid"] != true {
+            return None;
+        }
+        let claim = state.get("claim")?.as_str()?;
         let mut identity = json!({
+            "collection_id": assessment.get("collection_id")?,
             "claim":claim,
             "claim_status":text(&assessment["claims"][claim], "status")?,
             "assessment_complete":assessment["complete"].as_bool()?
         });
         for key in [
-            "collection_id",
             "assessment_id",
             "source_digest",
             "context_fingerprint",

@@ -27,7 +27,11 @@ pub(super) fn check_request(args: &Value, state: &HostState) -> Result<()> {
 }
 
 fn ids(value: &Value) -> Option<BTreeSet<&str>> {
-    value.as_array()?.iter().map(Value::as_str).collect()
+    value
+        .as_array()?
+        .iter()
+        .map(|v| v.as_str().filter(|s| !s.trim().is_empty()))
+        .collect()
 }
 
 fn conditions(value: &Value) -> Option<BTreeSet<BTreeSet<&str>>> {
@@ -35,24 +39,137 @@ fn conditions(value: &Value) -> Option<BTreeSet<BTreeSet<&str>>> {
 }
 
 /// The server sorts and deduplicates the groups and their members.
-pub(crate) fn matches_request(args: &Value, report: &Value, current: Option<&Value>) -> bool {
+pub(crate) fn matches_request(args: &Value, report: &Value, identity: &Value) -> bool {
     let empty = json!([]);
+    if let Some(limit) = args["max_suggestions"].as_u64() {
+        let Some(items) = report["suggestions"].as_array() else {
+            return false;
+        };
+        // The native response budget may reduce this prefix further.
+        if items.len() as u64 > limit {
+            return false;
+        }
+    }
     report["assessment_id"] == args["assessment_id"]
         && report["claim"] == args["claim"]
         && ids(args.get("required_evidence").unwrap_or(&empty))
             .is_some_and(|set| ids(&report["required_evidence"]) == Some(set))
         && conditions(args.get("necessary_conditions").unwrap_or(&empty))
             .is_some_and(|set| conditions(&report["necessary_conditions"]) == Some(set))
-        && current.is_none_or(|identity| {
-            identity
-                .as_object()
-                .is_some_and(|fields| fields.iter().all(|(key, value)| &report[key] == value))
+        && identity.as_object().is_some_and(|fields| {
+            fields
+                .iter()
+                .all(|(key, value)| report.get(key) == Some(value))
         })
 }
 
 pub(crate) fn invalid() -> Value {
     json!({"tool":TOOL, "is_error":true,
         "error":"Revision advice has an invalid format or does not match the request. Inspect the native response."})
+}
+
+fn text(v: &Value) -> bool {
+    v.as_str().is_some_and(|s| !s.trim().is_empty())
+}
+
+// Validate the whole envelope before reducing it for the model. A bad row
+// beyond the prompt budget still invalidates the reply retained for handover.
+fn valid_item(item: &Value, groups: usize, unmet: &[usize]) -> bool {
+    let facts = &item["observed"];
+    if let Some(index) = facts.get("condition_index") {
+        let Some(i) = index.as_u64().and_then(|n| usize::try_from(n).ok()) else {
+            return false;
+        };
+        let any_met = unmet.binary_search(&i).is_err();
+        if i >= groups || facts.get("any_met").is_some_and(|v| *v != any_met) {
+            return false;
+        }
+    }
+    ["rule", "finding", "action", "verify"]
+        .iter()
+        .all(|k| text(&item[*k]))
+        && matches!(
+            item["basis"].as_str(),
+            Some("structural" | "observed" | "question")
+        )
+        && text(&item["target"]["kind"])
+        && text(&item["target"]["id"])
+        && item["priority"].as_u64().is_some()
+        && item["observed"].is_object()
+}
+
+fn valid_identity(report: &Value) -> bool {
+    [
+        "assessment_id",
+        "claim",
+        "assessed_at",
+        "source_digest",
+        "context_fingerprint",
+        "method_registry_fingerprint",
+    ]
+    .iter()
+    .all(|k| text(&report[*k]))
+        && matches!(
+            report["claim_status"].as_str(),
+            Some("supported" | "contested" | "unsupported" | "out_of_scope")
+        )
+        && report
+            .get("collection_id")
+            .is_some_and(|v| v.is_null() || text(v))
+}
+
+fn unmet_conditions(report: &Value) -> Option<(usize, Vec<usize>)> {
+    let inventory = ids(&report["required_evidence"])?;
+    if !matches!(
+        (inventory.is_empty(), report["evidence_coverage"].as_str()),
+        (true, Some("no_inventory")) | (false, Some("open" | "covered"))
+    ) {
+        return None;
+    }
+    let groups = conditions(&report["necessary_conditions"])?;
+    // condition_index refers to the normalised report order.
+    if report["necessary_conditions"] != json!(groups) {
+        return None;
+    }
+    let outcomes = report["condition_results"].as_object()?;
+    let expected: BTreeSet<_> = groups.iter().flatten().copied().collect();
+    if outcomes.len() != expected.len()
+        || expected.iter().any(|id| {
+            !matches!(
+                outcomes.get(*id).and_then(Value::as_str),
+                Some("met" | "not_met" | "unresolved")
+            )
+        })
+    {
+        return None;
+    }
+    let mut unmet = Vec::new();
+    for (index, group) in groups.iter().enumerate() {
+        if group.is_empty() {
+            return None;
+        }
+        if !group.iter().any(|id| outcomes[*id] == "met") {
+            unmet.push(index);
+        }
+    }
+    if report
+        .get("unmet_condition_indices")
+        .is_some_and(|v| *v != json!(unmet))
+    {
+        return None;
+    }
+    Some((groups.len(), unmet))
+}
+
+// Leave room for collection_relation, which depends on the current host state.
+const VIEW_BYTES: usize = 3000 - 64;
+
+pub(crate) fn collection_relation(report: &Value, state: &HostState) -> &'static str {
+    match state.get("collection_id") {
+        Some(id) if id.is_string() && report["collection_id"] == *id => "same_as_task",
+        Some(id) if id.is_string() => "different_from_task",
+        _ => "no_task_collection",
+    }
 }
 
 pub(super) fn summary(report: &Value) -> Value {
@@ -62,13 +179,27 @@ pub(super) fn summary(report: &Value) -> Value {
     ) else {
         return invalid();
     };
-    if report["schema"] != "EAL/revision-advice/1"
+    let Some((groups, unmet)) = unmet_conditions(report) else {
+        return invalid();
+    };
+    if !valid_identity(report)
+        || !items.iter().all(|item| valid_item(item, groups, &unmet))
+        || !limits.iter().all(text)
+        || report.get("independent_checks").is_some_and(|checks| {
+            checks
+                .as_array()
+                .is_none_or(|items| !items.iter().all(text))
+        })
+        || report["schema"] != "EAL/revision-advice/1"
         || report["advisory_only"] != true
         || !report["assessment_complete"].is_boolean()
         || report["analysis_complete"] != limits.is_empty()
         || (report["analysis_complete"] == true && report["assessment_complete"] != true)
         || !report["suggestions_complete"].is_boolean()
         || report["omitted_suggestions"].as_u64().is_none()
+        || report
+            .get("report_budget_limited")
+            .is_some_and(|v| !v.is_boolean() || (*v == true && report["omitted_suggestions"] == 0))
         || report["suggestions_complete"]
             != (report["analysis_complete"] == true && report["omitted_suggestions"] == 0)
     {
@@ -77,10 +208,11 @@ pub(super) fn summary(report: &Value) -> Value {
     let mut view = json!({
         "tool":TOOL, "is_error":false, "result_available":true, "advisory_only":true,
         "assessment_complete":report["assessment_complete"],
-        "analysis_complete":report["analysis_complete"],
+        "analysis_complete":report["analysis_complete"], "analysis_limit_count":limits.len(),
         "report_suggestions_complete":report["suggestions_complete"],
         "report_omitted_suggestions":report["omitted_suggestions"],
-        "caller_conditions":report["necessary_conditions"].as_array().map(Vec::len),
+        "caller_conditions":groups,
+        "unmet_condition_count":unmet.len(),
         "details_omitted":true, "operator_full_report":"run.calls[].response.structuredContent",
         "suggestions":[], "model_omitted_suggestions":items.len()
     });
@@ -95,6 +227,14 @@ pub(super) fn summary(report: &Value) -> Value {
             view[key] = value.clone();
         }
     }
+    if let Some(limited) = report.get("report_budget_limited") {
+        view["report_budget_limited"] = limited.clone();
+    }
+    if small(&report["collection_id"]) {
+        view["collection_id"] = report["collection_id"].clone();
+    } else {
+        view["collection_id_omitted"] = json!(true);
+    }
     if let Some(first) = limits.first().filter(|v| v.is_string() && small(v)) {
         view["first_analysis_limit"] = first.clone();
     }
@@ -102,17 +242,11 @@ pub(super) fn summary(report: &Value) -> Value {
     // the verification test mid-sentence. Other detail stays in the trace.
     for (index, item) in items.iter().enumerate() {
         let mut row = json!({});
-        for key in ["rule", "basis", "finding", "action", "verify"] {
-            let Some(value) = item[key].as_str() else {
-                return invalid();
-            };
-            row[key] = json!(value);
+        for key in ["rule", "priority", "basis", "finding", "action", "verify"] {
+            row[key] = item[key].clone();
         }
         for key in ["kind", "id"] {
-            let Some(value) = item["target"][key].as_str() else {
-                return invalid();
-            };
-            row["target"][key] = json!(value);
+            row["target"][key] = item["target"][key].clone();
         }
         // Keep the native rule's diagnostic references, including inputs
         // distinguishing two routes and the upstream cause of an open check.
@@ -121,9 +255,9 @@ pub(super) fn summary(report: &Value) -> Value {
         let mut candidate = view.clone();
         candidate["suggestions"].as_array_mut().unwrap().push(row);
         candidate["model_omitted_suggestions"] = json!(items.len() - index - 1);
-        if candidate.to_string().len() > 3000 {
+        if candidate.to_string().len() > VIEW_BYTES {
             candidate["suggestions"][index]["observed"] = json!({"details_omitted":true});
-            if candidate.to_string().len() > 3000 {
+            if candidate.to_string().len() > VIEW_BYTES {
                 break;
             }
         }
@@ -131,11 +265,16 @@ pub(super) fn summary(report: &Value) -> Value {
     }
     // After specific findings, use remaining space for the independent
     // questions. These matter especially when no applicable rule fired.
-    for key in ["condition_results", "independent_checks"] {
+    for key in [
+        "unmet_condition_indices",
+        "necessary_conditions",
+        "condition_results",
+        "independent_checks",
+    ] {
         if let Some(value) = report.get(key) {
             let mut candidate = view.clone();
             candidate[key] = value.clone();
-            if candidate.to_string().len() <= 3000 {
+            if candidate.to_string().len() <= VIEW_BYTES {
                 view = candidate;
             }
         }

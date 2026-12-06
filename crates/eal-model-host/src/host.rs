@@ -420,7 +420,9 @@ pub async fn run_policy<S: Session, G: Generator>(
     // Ordinary tasks may explicitly start from a retained assessment. Once
     // collection or reasoning is attempted, even an error supersedes that
     // input for advice. Historical lookups may still use the old identifier.
-    let mut advice_id = state.get("assessment_id").cloned();
+    let mut ordinary_identity = state
+        .get("assessment_id")
+        .map(|id| json!({"assessment_id":id}));
     let mut model_report = None;
     let mut refused_finish = false;
     let mut last: Option<Value> = None;
@@ -546,7 +548,10 @@ pub async fn run_policy<S: Session, G: Generator>(
                     Some(error)
                 } else if discovery.is_none()
                     && tool == advice::TOOL
-                    && advice_id.as_ref() != arguments.get("assessment_id")
+                    && ordinary_identity
+                        .as_ref()
+                        .and_then(|i| i.get("assessment_id"))
+                        != arguments.get("assessment_id")
                 {
                     Some("Obtain another assessment before requesting revision advice".into())
                 } else if completed_calls.contains(&identity)
@@ -566,13 +571,22 @@ pub async fn run_policy<S: Session, G: Generator>(
                             let result = policy::result_value(&reply);
                             let mut summary = policy::summary(&reply, &tool);
                             if tool == advice::TOOL && reply["isError"] != true {
-                                let current =
-                                    discovery.as_ref().and_then(|d| d.assessment.as_ref());
-                                if summary["is_error"] != false
-                                    || !result.is_some_and(|v| {
-                                        advice::matches_request(&arguments, v, current)
-                                    })
-                                {
+                                let current = match &discovery {
+                                    Some(d) => d.assessment.as_ref(),
+                                    None => ordinary_identity.as_ref(),
+                                };
+                                if let Some(report) = result.filter(|v| {
+                                    summary["is_error"] == false
+                                        && current.is_some_and(|identity| {
+                                            advice::matches_request(&arguments, v, identity)
+                                        })
+                                }) {
+                                    summary["collection_relation"] =
+                                        json!(advice::collection_relation(report, &state));
+                                    if let Some(discovery) = &mut discovery {
+                                        discovery.advice_call = Some(calls.len());
+                                    }
+                                } else {
                                     summary = advice::invalid();
                                     call["host_error"] = summary["error"].clone();
                                 }
@@ -583,7 +597,7 @@ pub async fn run_policy<S: Session, G: Generator>(
                             );
                             if discovery::acquires(&tool) || assesses {
                                 history.retain(|item| item["tool"] != advice::TOOL);
-                                advice_id = None;
+                                ordinary_identity = None;
                             }
                             if let Some(discovery) = &mut discovery {
                                 if discovery::acquires(&tool) || tool == "eal_reason" {
@@ -614,7 +628,19 @@ pub async fn run_policy<S: Session, G: Generator>(
                                 }
                                 if assesses && let Some(id) = returned_ids.get("assessment_id") {
                                     fresh_assessment = Some(id.clone());
-                                    advice_id = Some(id.clone());
+                                    ordinary_identity = result.and_then(|v| {
+                                        let assessment = if tool == "eal_execute" {
+                                            &v["assessment"]
+                                        } else {
+                                            v
+                                        };
+                                        Discovery::assessment_identity(assessment, &state)
+                                    });
+                                }
+                                // Even a lookup can change ordinary task identifiers.
+                                // Never retain a comparison against the previous state.
+                                if returned_ids.iter().any(|(k, v)| state.get(k) != Some(v)) {
+                                    history.retain(|item| item["tool"] != advice::TOOL);
                                 }
                                 state.extend(returned_ids);
                             }

@@ -282,7 +282,8 @@ step or tool call. Read the following fields together.
 | --- | --- |
 | `operator_request`, `required_evidence` | Check the original question and the minimum observations the operator required, even if the first model call failed. |
 | `question`, `claim`, `stop`, `blocker` | Identify the investigation and why it ended. A step limit can interrupt even a covered review before the model requests completion. |
-| `attempted`, `checks` | Follow the tool replies in `run.calls`. Check rejected proposals and uncertain requests in `run.attempts`. |
+| `attempted`, `checks` | Follow the tool replies in `run.calls`. A `host_error` outcome means the host rejected the reply. Check rejected proposals and uncertain requests in `run.attempts`. |
+| `advice_call` | When present, this zero-based index into `run.calls` identifies the latest advice that matched the current assessment and request. A new collection or assessment attempt clears it, even if that attempt fails. |
 | `collection_id`, `collection_origin`, `assessment` | Distinguish a collection supplied at the start (`supplied`) from one obtained during the run (`run`). Check which assessment still applies. |
 | `records`, `acquisition_failures` | Inspect the latest applicable collection returned in this run. A successful call can contain a failed observation. Empty lists alone cannot establish success. |
 | `findings` | Inspect the gaps, dependencies and claim statuses from the matching current review. A null value means no such review is available. |
@@ -400,18 +401,33 @@ can also fix `max_suggestions` (1–100). Include that field by reference if set
 Discovery tasks still require an inventory and an assessment from this run.
 Outside discovery mode, both lists are optional and the operator may supply a
 retained assessment ID alongside its exact source and claim. This historical
-lookup leaves the active identifiers unchanged. Once the host dispatches a
-new collection or assessment, the earlier ID no longer qualifies for advice,
+lookup leaves the active identifiers unchanged. Check the assessed
+`collection_id` (null when the assessment used no collection). The prompt
+marks oversized IDs as omitted. Its `collection_relation` compares that ID
+with the task state (`same_as_task`, `different_from_task` or
+`no_task_collection`). A matching collection alone cannot establish that
+the context or assessment time applies to a new question.
+
+For assessments made in this run, the host also checks the returned assessment
+identity, claim status and completion flag. Once the host dispatches a new
+collection or assessment, the earlier ID no longer qualifies for advice,
 even if the attempt fails. Obtain another assessment or start a separate
 historical task. Uncertain transport ends the run.
 
 The next prompt receives a bounded sample. `report_omitted_suggestions`
-counts suggestions the service left out. `model_omitted_suggestions` counts
-additional suggestions omitted from the prompt. Inspect `analysis_complete`,
-the full native report in `run.calls[].response.structuredContent` and its
-limits before acting. The host records `host_error` on an inconsistent reply
-and withholds its advice. Another collection or assessment removes the old
-advice from subsequent prompts. The call trace retains it for inspection.
+counts suggestions the service left out. `report_budget_limited` indicates
+that the response size limited the list. `model_omitted_suggestions` counts
+additional suggestions omitted from the prompt. The host checks every
+suggestion before taking the sample. It records `host_error` and withholds
+advice if the reply fails these checks. Another collection or assessment,
+or a lookup that changes the active IDs, removes the old advice from
+subsequent prompts. The call trace retains it for inspection.
+
+Check `unmet_condition_count` even when no route fits the search budget or
+no suggestion fits the prompt. It counts groups without a passing alternative.
+Condition indices start at zero in the report's sorted, deduplicated groups.
+Read `analysis_complete` and `analysis_limit_count`, then inspect all limits
+in `run.calls[].response.structuredContent` before acting.
 
 Advice cannot replace discovery review, select a collection, revise the source
 or authorise a conclusion. A covered review can coexist with a suggestion

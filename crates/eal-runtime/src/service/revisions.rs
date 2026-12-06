@@ -2,6 +2,7 @@
 //! No suggestion is evidence, a changed assessment or authority to finish.
 use super::{Program, ReasoningService, Value, json};
 use crate::requirements::Requirements;
+use eal_core::{ExecutionLimits, canonical::check_record_budget};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod diagnostics;
@@ -47,7 +48,7 @@ impl ReasoningService {
                 .ok_or("Necessary condition lacks a retained evidence result")?;
             outcomes.insert(id.as_str(), Requirements::classify(entry, false));
         }
-        routes::analyse(&program, &report, &outcomes, &conditions, &mut advice)?;
+        let unmet = routes::analyse(&program, &report, &outcomes, &conditions, &mut advice)?;
         diagnostics::analyse(&program, &report, &assessment, &mut advice);
 
         let mut result = advice.finish(&program);
@@ -74,9 +75,51 @@ impl ReasoningService {
         };
         result["necessary_conditions"] = json!(conditions);
         result["condition_results"] = json!(outcomes);
-        eal_core::canonical::canonical_json_bytes(&result, &self.limits)?;
-        Ok(result)
+        result["unmet_condition_indices"] = json!(unmet);
+        fit_report(result, &self.limits)
     }
+}
+
+/// Keep the largest whole prefix that fits. Never shorten identities or drop
+/// the caller conditions to make space. The encoded size grows with each
+/// additional item, including when the omission count loses a digit.
+fn fit_report(mut report: Value, limits: &ExecutionLimits) -> Result<Value, String> {
+    report["report_budget_limited"] = json!(false);
+    if check_record_budget(&report, limits).is_ok() {
+        return Ok(report);
+    }
+    report["report_budget_limited"] = json!(true);
+    report["suggestions_complete"] = json!(false);
+    let Value::Array(items) = report["suggestions"].take() else {
+        return Err("Missing revision suggestions".into());
+    };
+    let total = report["omitted_suggestions"]
+        .as_u64()
+        .expect("generated count")
+        + items.len() as u64;
+    let mut low = 0;
+    // Switching the limit flag to true saves one byte. Only use that
+    // representation when at least one whole suggestion was removed.
+    let mut high = items.len().checked_sub(1).ok_or(
+        "Revision identities and conditions exceed the report budget even without suggestions",
+    )?;
+    report["suggestions"] = json!([]);
+    report["omitted_suggestions"] = json!(total);
+    check_record_budget(&report, limits)
+        .map_err(|e| format!("Revision identities and conditions exceed the report budget: {e}"))?;
+    while low < high {
+        let mid = low + (high - low).div_ceil(2);
+        report["suggestions"] = Value::Array(items[..mid].to_vec());
+        report["omitted_suggestions"] = json!(total - mid as u64);
+        if check_record_budget(&report, limits).is_ok() {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    report["suggestions"] = Value::Array(items.into_iter().take(low).collect());
+    report["omitted_suggestions"] = json!(total - low as u64);
+    Ok(report)
 }
 
 fn normalise(program: &Program, groups: &[Vec<String>]) -> Result<Vec<Vec<String>>, String> {
@@ -124,8 +167,22 @@ impl Advice {
     }
 
     fn push(&mut self, priority: u8, item: Value) {
-        self.items.insert((priority, self.total), item);
+        self.push_with(priority, || item);
+    }
+
+    // A dense graph can produce many witnesses. Materialise only those
+    // that can still enter the returned prefix.
+    fn push_with(&mut self, priority: u8, item: impl FnOnce() -> Value) {
         self.total += 1;
+        if self.items.len() == self.max
+            && self
+                .items
+                .last_key_value()
+                .is_some_and(|((p, _), _)| *p <= priority)
+        {
+            return;
+        }
+        self.items.insert((priority, self.total), item());
         if self.items.len() > self.max {
             self.items.pop_last();
         }
@@ -182,4 +239,57 @@ fn location(program: &Program, target: &Value) -> Value {
         "generated":program.generated.iter().any(|name| name == id),
         "origin":program.arguments.get(id).and_then(|a| a.origin.as_ref())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_limit_flag_cannot_save_a_byte_by_claiming_a_nonexistent_omission() {
+        for items in [json!([]), json!([{"a":"check"}])] {
+            let report = json!({
+                "report_budget_limited":false, "suggestions_complete":false,
+                "suggestions":items, "omitted_suggestions":0
+            });
+            let limits = ExecutionLimits {
+                record_bytes: report.to_string().len() - 1,
+                ..ExecutionLimits::default()
+            };
+            let result = fit_report(report, &limits);
+            if items == json!([]) {
+                assert!(result.is_err());
+            } else {
+                let bounded = result.unwrap();
+                assert_eq!(bounded["report_budget_limited"], true);
+                assert_eq!(bounded["omitted_suggestions"], 1);
+                assert_eq!(bounded["suggestions"], json!([]));
+            }
+        }
+    }
+
+    #[test]
+    fn encoding_limits_keep_a_whole_prefix_and_count_all_omissions() {
+        let report = json!({
+            "assessment_id":"keep", "suggestions_complete":false,
+            "suggestions":[{"a":"x".repeat(64)},{"b":"y".repeat(64)},{"c":true}],
+            "omitted_suggestions":7
+        });
+        let limits = ExecutionLimits {
+            record_bytes: 205,
+            ..ExecutionLimits::default()
+        };
+        let bounded = fit_report(report.clone(), &limits).unwrap();
+        check_record_budget(&bounded, &limits).unwrap();
+        assert_eq!(bounded["assessment_id"], "keep");
+        assert_eq!(bounded["suggestions"], json!([report["suggestions"][0]]));
+        assert_eq!(bounded["omitted_suggestions"], 9);
+        assert_eq!(bounded["report_budget_limited"], true);
+        assert_eq!(bounded["suggestions_complete"], false);
+        let tiny = ExecutionLimits {
+            record_bytes: 12,
+            ..limits
+        };
+        assert!(fit_report(report, &tiny).is_err());
+    }
 }

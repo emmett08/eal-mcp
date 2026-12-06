@@ -150,6 +150,44 @@ fn alternatives_via_assumption_and_backing_cover_the_group_but_not_two_separate_
 }
 
 #[test]
+fn every_nonempty_condition_agrees_with_the_two_independently_enumerated_derivations() {
+    // An alternative guards the conclusion only if the group intersects
+    // both derivations. A rejected reading supplies data to inspected.
+    let derivations = [["manual", "inspected"], ["automatic", "inspected"]];
+    let ids = ["automatic", "inspected", "manual", "rejected"];
+    let mut groups: Vec<Vec<_>> = (1..(1 << ids.len()))
+        .map(|mask| {
+            ids.iter()
+                .enumerate()
+                .filter(|(i, _)| mask & (1 << i) != 0)
+                .map(|(_, id)| *id)
+                .collect()
+        })
+        .collect();
+    groups.sort();
+    let input: Vec<_> = groups.iter().map(Vec::as_slice).collect();
+    let result = advise(SOURCE, &input);
+    assert_eq!(result["suggestions_complete"], true);
+    assert_eq!(result["necessary_conditions"], json!(groups));
+    let mut actual: Vec<_> = bypasses(&result)
+        .iter()
+        .map(|s| s["observed"]["condition_index"].as_u64().unwrap() as usize)
+        .collect();
+    actual.sort_unstable();
+    let expected: Vec<_> = groups
+        .iter()
+        .enumerate()
+        .filter(|(_, group)| {
+            derivations
+                .iter()
+                .any(|path| path.iter().all(|id| !group.contains(id)))
+        })
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn failed_predicate_used_as_data_and_in_an_objection_is_not_a_positive_guard() {
     let result = advise(SOURCE, &[&["rejected"]]);
     let findings = bypasses(&result);
@@ -223,4 +261,82 @@ fn a_long_derivation_discloses_omitted_witness_arguments() {
     assert_eq!(observed["witness_arguments"].as_array().unwrap().len(), 16);
     // The complete derivation contains combine, inspect, 18 relays and one calibration argument.
     assert_eq!(observed["witness_omitted"], 5);
+}
+
+#[test]
+fn a_work_limit_cannot_hide_a_known_conflict_with_the_callers_conditions() {
+    // A small graph fits assessment but leaves too little work to trace
+    // every alternative in this independent comparison.
+    let source = SOURCE.replace(
+        " evidence manual {",
+        r#" evidence absent_a {
+   input {}
+   derive object("ok",false)
+   require ok == true
+ }
+ evidence absent_b {
+   input {}
+   derive object("ok",false)
+   require ok == true
+ }
+ evidence manual {"#,
+    );
+    let result = advise_with_limits(
+        &source,
+        &[&["manual"], &["absent_a"], &["absent_b"], &["rejected"]],
+        ExecutionLimits {
+            composed_edges: 32,
+            ..ExecutionLimits::default()
+        },
+    );
+    assert_eq!(result["claim_status"], "supported");
+    assert_eq!(result["analysis_complete"], false);
+    assert_eq!(result["unmet_condition_indices"], json!([0, 1, 3]));
+    let items = result["suggestions"].as_array().unwrap();
+    assert!(
+        items
+            .iter()
+            .any(|i| i["rule"] == "support_without_required_result"
+                && i["target"]["kind"] == "claim")
+    );
+    for index in [0, 1, 3] {
+        assert!(
+            items
+                .iter()
+                .any(|i| i["priority"] == 0 && i["observed"]["condition_index"] == index),
+            "{result}"
+        );
+    }
+}
+
+#[test]
+fn actual_conflict_precedes_an_earlier_hypothetical_search() {
+    let result = advise_with_limits(
+        SOURCE,
+        &[&["manual"], &["rejected"]],
+        ExecutionLimits {
+            composed_edges: 32,
+            ..ExecutionLimits::default()
+        },
+    );
+    assert_eq!(result["analysis_complete"], false);
+    assert_eq!(result["unmet_condition_indices"], json!([1]));
+    assert_eq!(
+        result["suggestions"][0]["rule"],
+        "required_condition_bypassed"
+    );
+    assert_eq!(result["suggestions"][0]["observed"]["condition_index"], 1);
+}
+
+#[test]
+fn long_condition_ids_are_echoed_in_full_once_per_inventory_not_per_witness() {
+    let id = "z".repeat(4096);
+    let source = SOURCE.replace("rejected", &id);
+    let result = advise(&source, &[&[&id]]);
+    assert_eq!(result["necessary_conditions"][0][0], id);
+    assert_eq!(result["condition_results"][&id], "not_met");
+    let facts = &result["suggestions"][0]["observed"];
+    assert_eq!(facts["alternatives"], json!([]));
+    assert_eq!(facts["alternatives_omitted"], 1);
+    assert_eq!(facts["condition_index"], 0);
 }

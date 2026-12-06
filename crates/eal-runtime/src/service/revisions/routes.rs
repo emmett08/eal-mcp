@@ -9,13 +9,29 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 const DETAILS: usize = 16;
 
+// Full condition IDs already occur in the report. Avoid copying arbitrarily
+// large identifiers into every witness. Omit whole references and count them.
+fn references<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    let mut bytes = 2048usize;
+    ids.take(DETAILS)
+        .take_while(|id| {
+            if let Some(rest) = bytes.checked_sub(id.len()) {
+                bytes = rest;
+                true
+            } else {
+                false
+            }
+        })
+        .collect()
+}
+
 pub(super) fn analyse(
     program: &Program,
     review: &Value,
     outcomes: &BTreeMap<&str, Requirements>,
     necessary_conditions: &[Vec<String>],
     out: &mut Advice,
-) -> Result<(), String> {
+) -> Result<BTreeSet<usize>, String> {
     let target = review["claim"].as_str().ok_or("Missing reviewed claim")?;
     let arguments: Vec<_> = program
         .arguments
@@ -25,31 +41,38 @@ pub(super) fn analyse(
     // Apply a single work allowance across all condition groups, repeated
     // witness traversals and comparisons. Report partial analysis explicitly.
     let mut budget = Budget(program.limits.composed_edges);
-    for (index, group) in necessary_conditions.iter().enumerate() {
-        let mut met = false;
-        let mut alternatives = Vec::new();
-        for id in group {
-            let requirements = outcomes[id.as_str()];
-            met |= requirements == Requirements::Met;
-            if alternatives.len() < DETAILS {
-                alternatives.push(json!({"id":id,"requirements":requirements}));
-            }
-        }
-        let details = json!({
-            "condition_index":index, "alternatives":alternatives,
-            "alternatives_omitted":group.len()-alternatives.len(),
-            "any_met":met, "target_status":review["claim_status"]
-        });
-        let guards = group.iter().map(String::as_str).collect();
-        let observed =
-            !met && review["assessment_complete"] == true && review["claim_status"] == "supported";
-        // A supported claim can have both a live bypass and a different,
-        // currently defeated route that also omits the condition.
-        let mut reported = BTreeSet::new();
-        for live in [true, false] {
-            if live && !observed {
+    // The comparison with the caller's expectation costs one pass over
+    // the supplied IDs. Preserve it even if no witness fits the graph budget.
+    let unmet: BTreeSet<_> = necessary_conditions
+        .iter()
+        .enumerate()
+        .filter(|(_, group)| {
+            !group
+                .iter()
+                .any(|id| outcomes[id.as_str()] == Requirements::Met)
+        })
+        .map(|(index, _)| index)
+        .collect();
+    let supported = review["assessment_complete"] == true && review["claim_status"] == "supported";
+    let mut witnessed = BTreeSet::new();
+    let mut reported = BTreeSet::new();
+    // Spend the shared budget on actual discrepancies before possible ones.
+    'search: for live in [true, false] {
+        for (index, group) in necessary_conditions.iter().enumerate() {
+            let met = !unmet.contains(&index);
+            if live && (!supported || met) {
                 continue;
             }
+            let alternatives: Vec<_> = references(group.iter().map(String::as_str))
+                .into_iter()
+                .map(|id| json!({"id":id,"requirements":outcomes[id]}))
+                .collect();
+            let details = json!({
+                "condition_index":index, "alternatives":alternatives,
+                "alternatives_omitted":group.len()-alternatives.len(),
+                "any_met":met, "target_status":review["claim_status"]
+            });
+            let guards = group.iter().map(String::as_str).collect();
             let Some(paths) = paths_without(
                 program,
                 &arguments,
@@ -59,22 +82,18 @@ pub(super) fn analyse(
                 &mut budget,
             ) else {
                 out.limit("The positive route search reached its work limit.");
-                return Ok(());
+                break 'search;
             };
             for root in &paths.roots {
-                if !reported.insert(&root.name) {
+                if !reported.insert((index, &root.name)) {
                     continue;
                 }
                 let Some(witness) = paths.witness(root, &mut budget) else {
                     out.limit("Tracing an alternative derivation reached the route work limit.");
-                    return Ok(());
+                    break 'search;
                 };
-                let mut facts = details.clone();
-                facts["argument_status"] = review["arguments"][&root.name]["status"].clone();
-                facts["witness_arguments"] =
-                    json!(witness.iter().take(DETAILS).collect::<Vec<_>>());
-                facts["witness_omitted"] = json!(witness.len().saturating_sub(DETAILS));
                 let (priority, rule, basis, finding) = if live {
+                    witnessed.insert(index);
                     (
                         0,
                         "required_condition_bypassed",
@@ -89,19 +108,39 @@ pub(super) fn analyse(
                         "This derivation has no explicit positive requirement for any alternative in the caller's condition. Other predicates, methods or objections may still prevent support when the condition fails.",
                     )
                 };
-                out.push(priority, json!({
+                out.push_with(priority, || {
+                    let mut facts = details.clone();
+                    facts["argument_status"] = review["arguments"][&root.name]["status"].clone();
+                    let shown = references(witness.iter().copied());
+                    facts["witness_omitted"] = json!(witness.len() - shown.len());
+                    facts["witness_arguments"] = json!(shown);
+                    json!({
                     "rule":rule,"basis":basis,"target":{"kind":"argument","id":root.name},
                     "observed":facts,"finding":finding,
                     "action":"Follow the listed arguments as one example. Check other derivations of their premises too. If the condition is indispensable, narrow the claim, remove the unjustified route or require a passing alternative on each relevant path. Preserve independent justifications and review the stated condition.",
                     "verify":"Reassess with every alternative contradicted, then unavailable. Withhold the stronger conclusion in both cases if the condition is necessary. Repeat with each alternative satisfied in turn, keeping the other prerequisites in force where possible."
-                }));
+                    })
+                });
             }
+        }
+    }
+    if supported {
+        for index in unmet.difference(&witnessed) {
+            out.limit("An unmet condition conflicts with support but no complete witness was traced for it.");
+            out.push_with(0, || json!({
+                "rule":"support_without_required_result", "basis":"observed",
+                "target":{"kind":"claim","id":target},
+                "observed":{"condition_index":index,"any_met":false,"target_status":"supported"},
+                "finding":"The claim has support although no alternative in this caller condition passed. The analysis did not establish which route accounts for the discrepancy.",
+                "action":"Inspect the retained explanation and confirm whether the condition is necessary before revising any route.",
+                "verify":"Test the proposed inference with contrary, unavailable and confirming observations."
+            }));
         }
     }
     if compare_inputs(&arguments, review, out, &mut budget).is_none() {
         out.limit("Comparing the inputs of parallel arguments reached the route work limit.");
     }
-    Ok(())
+    Ok(unmet)
 }
 
 struct Budget(usize);
@@ -238,8 +277,8 @@ fn compare_inputs(
                     continue;
                 }
                 budget.spend(more.len())?;
-                let omitted: Vec<_> = more.difference(inputs).take(DETAILS).collect();
-                out.push(3, json!({
+                let omitted = references(more.difference(inputs).map(|id| id.as_str()));
+                out.push_with(3, || json!({
                     "rule":"compare_support_routes","basis":"question",
                     "target":{"kind":"argument","id":short.name},
                     "observed":{"claim":short.conclusion,"reasoning":short.reasoning,"stronger_argument":other.name,

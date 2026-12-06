@@ -305,7 +305,7 @@
     "mcp": "eal_suggest_revisions(source, claim, assessment_id, required_evidence?, necessary_conditions?, max_suggestions?)",
     "scope": "Operator only. Read the retained assessment against its exact source. This tool never collects evidence, edits source or authorises completion.",
     "inputs": "required_evidence names tool observations for coverage. necessary_conditions lists groups of declared evidence IDs. The caller expects at least one positive result per group for the selected claim. Both lists default to empty. max_suggestions defaults to 20 and accepts 1 through 100.",
-    "interpretation": "Check assessment_complete, analysis_complete, suggestions_complete and omissions. An observed bypass identifies actual support despite a failed or unresolved caller condition. Test structural possibilities independently. Check omitted assumptions and rivals even when suggestions is empty. Preserve adverse results, revise only when justified and reassess."
+    "interpretation": "Check assessment_complete, analysis_complete, suggestions_complete, report_budget_limited and omission counts. unmet_condition_indices names groups with no passing alternative by zero-based position in the returned necessary_conditions. Inspect condition_results to distinguish failed and unresolved tests. An observed bypass identifies a supporting route despite such a gap. A claim-level discrepancy can survive an incomplete route search. Test structural possibilities independently. Check omitted assumptions and rivals even when suggestions is empty. Preserve adverse results, revise only when justified and reassess."
   },
   "discovery_review": {
     "mcp": "eal_review_discovery(source, claim, assessment_id, required_evidence)",
