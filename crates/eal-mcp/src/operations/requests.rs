@@ -1,6 +1,9 @@
 //! One declaration owns request records, operation identities and input schemas.
-use eal_runtime::packets::PacketLimits;
-use rmcp::model::Tool;
+use eal_runtime::{
+    packets::PacketLimits,
+    service::{DEFAULT_MAX_SUGGESTIONS, MAX_SUGGESTIONS},
+};
+use rmcp::model::{Tool, ToolAnnotations};
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
 
@@ -65,6 +68,9 @@ enum FieldKind {
     Object,
     Strings,
     NonEmptyIdentifiers,
+    ObservationInventory,
+    NecessaryConditions,
+    SuggestionLimit,
     NullableIdentifiers,
     Attacks,
     Limit,
@@ -86,6 +92,10 @@ struct IntegerBounds {
 const LIMIT: IntegerBounds = IntegerBounds {
     minimum: 1,
     maximum: 100,
+};
+const SUGGESTION_LIMIT: IntegerBounds = IntegerBounds {
+    minimum: 1,
+    maximum: MAX_SUGGESTIONS,
 };
 const OFFSET: IntegerBounds = IntegerBounds {
     minimum: 0,
@@ -122,6 +132,9 @@ macro_rules! field_type {
     (Object) => { Map<String, Value> };
     (Strings) => { Vec<String> };
     (NonEmptyIdentifiers) => { Vec<String> };
+    (ObservationInventory) => { Vec<String> };
+    (NecessaryConditions) => { Vec<Vec<String>> };
+    (SuggestionLimit) => { usize };
     (NullableIdentifiers) => { Vec<String> };
     (Attacks) => { Vec<[String; 2]> };
     (Limit) => { usize };
@@ -168,6 +181,9 @@ macro_rules! operations {
                 let title = format!("Eal {}", self.name().split('_').map(|word| { let mut chars = word.chars(); chars.next().map(|first| first.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default() }).collect::<Vec<_>>().join(" "));
                 let mut tool = Tool::new(self.tool_name(), description, Arc::new(self.schema().as_object().unwrap().clone()))
                     .with_raw_output_schema(Arc::new(json!({"additionalProperties":true,"type":"object"}).as_object().unwrap().clone()));
+                if self == Self::SuggestRevisions {
+                    tool = tool.with_annotations(ToolAnnotations::new().read_only(true).open_world(false));
+                }
                 tool.title = Some(title);
                 tool.meta = Some(rmcp::model::MetaObject::from(json!({"fastmcp":{"tags":[]}}).as_object().unwrap().clone()));
                 tool
@@ -208,6 +224,7 @@ operations! {
     Reason(ReasonRequest) => ("reason", Operator, false, "Evaluate declared support and objections at an explicit or current UTC time. Use eal_review_discovery to check for gaps in the retained assessment.") { required {source: Text, context: Object} optional {collection_id: NullableIdentifier, now: NullableText} },
     CompileAspic(CompileAspicRequest) => ("compile_aspic", Operator, false, "Compile checked EAL routes to an opt-in bounded ASPIC+ snapshot with a source map.") { required {source: Text, context: Object, collection_id: Identifier, goal: Goal} optional {now: NullableText, semantics: Semantics, query_mode: QueryMode, preference: NullableText} },
     ReviewDiscovery(ReviewDiscoveryRequest) => ("review_discovery", Operator, false, "Before closing an investigation, check a stored assessment against the exact source and an independent list of required tool observations. Name the observed inputs of calculations. Reports missing provenance, inconclusive reviews and gaps across declared routes and objections, even for supported claims. Collects nothing and cannot detect every omitted alternative.") { required {source: Text, claim: Identifier, assessment_id: Identifier, required_evidence: NonEmptyIdentifiers} optional {} },
+    SuggestRevisions(SuggestRevisionsRequest) => ("suggest_revisions", Operator, false, "Suggest checks and revisions even for a supported claim. Use the exact assessed source. required_evidence lists observations to obtain. necessary_conditions groups evidence IDs with at least one passing test required per group. Read-only advice cannot authorise completion.") { required {source: Text, claim: Identifier, assessment_id: Identifier} optional {required_evidence: ObservationInventory, necessary_conditions: NecessaryConditions, max_suggestions: SuggestionLimit} },
     Explain(ExplainRequest) => ("explain", Operator, false, "Retrieve a persisted reasoning result and its dependency explanations.") { required {assessment_id: Identifier} optional {claim: NullableIdentifier} },
     Packet(PacketRequest) => ("packet", Operator, false, "Return compact claim results with a reference to the full explanation.") { required {assessment_id: Identifier} optional {claim: NullableIdentifier, packet_limits: Packet} },
     Sources(SourcesRequest) => ("sources", Registered, false, "List developer-registered EAL sources and their selectable claims.") { required {} optional {limit: Limit, offset: Offset} },
@@ -294,6 +311,16 @@ impl FieldKind {
             Self::NonEmptyIdentifiers => {
                 json!({"type":"array","minItems":1,"items":{"type":"string","minLength":1}})
             }
+            Self::ObservationInventory => json!({
+                "type":"array", "items":{"type":"string","pattern":"\\S"}, "default":[],
+                "description":"Independent list of required tool observation IDs. Coverage requires obtaining each observation even when its measured result is negative."
+            }),
+            Self::NecessaryConditions => json!({
+                "type":"array", "default":[],
+                "items":{"type":"array","minItems":1,"items":{"type":"string","pattern":"\\S"}},
+                "description":"Conditions the caller considers necessary for this claim. In every group at least one evidence ID must meet its predicates. Use separate singleton groups when all must hold."
+            }),
+            Self::SuggestionLimit => SUGGESTION_LIMIT.schema(DEFAULT_MAX_SUGGESTIONS),
             Self::NullableIdentifiers => {
                 json!({"anyOf":[{"type":"array","items":{"type":"string","minLength":1}},{"type":"null"}],"default":null})
             }
@@ -323,6 +350,15 @@ impl FieldKind {
             Self::NonEmptyIdentifiers => value
                 .as_array()
                 .is_some_and(|items| !items.is_empty() && identifiers(items)),
+            Self::ObservationInventory => value.as_array().is_some_and(|items| evidence_ids(items)),
+            Self::NecessaryConditions => value.as_array().is_some_and(|groups| {
+                groups.iter().all(|group| {
+                    group
+                        .as_array()
+                        .is_some_and(|ids| !ids.is_empty() && evidence_ids(ids))
+                })
+            }),
+            Self::SuggestionLimit => return SUGGESTION_LIMIT.check(key, value).map(|_| ()),
             Self::NullableIdentifiers => {
                 value.is_null() || value.as_array().is_some_and(|items| identifiers(items))
             }
@@ -341,6 +377,11 @@ impl FieldKind {
             .then_some(())
             .ok_or_else(|| format!("Invalid operation field {key} [EAL_OPERATION_FIELD]"))
     }
+}
+fn evidence_ids(items: &[Value]) -> bool {
+    items
+        .iter()
+        .all(|value| value.as_str().is_some_and(|id| !id.trim().is_empty()))
 }
 fn identifiers(items: &[Value]) -> bool {
     items
@@ -437,6 +478,11 @@ impl FieldValue for usize {
 impl FieldValue for Vec<String> {
     fn read(value: &Value) -> Option<Self> {
         value.as_array()?.iter().map(String::read).collect()
+    }
+}
+impl FieldValue for Vec<Vec<String>> {
+    fn read(value: &Value) -> Option<Self> {
+        value.as_array()?.iter().map(Vec::<String>::read).collect()
     }
 }
 impl FieldValue for Vec<[String; 2]> {

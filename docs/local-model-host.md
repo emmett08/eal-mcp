@@ -354,9 +354,75 @@ EAL_MODEL_NATIVE="$PWD/target/debug/eal-mcp" \
   cargo test --workspace --locked --test native_discovery -- --ignored
 ```
 
+## Ask for advice on revising the argument
+
+Include `eal_suggest_revisions` explicitly in the operator task's `allowed_tools`
+to offer the model [revision advice](revision-advice.md). Adapt the retry task
+above before running it in a fresh workspace.
+
+```sh
+jq '
+  .allowed_tools += ["eal_suggest_revisions"] |
+  .state.necessary_conditions = [["wire_path"]] |
+  .request += " After execution, ask eal_suggest_revisions whether the repair conclusion can hold without a passing incident path check. Then review discovery."
+' .local-model/review-task.json > .local-model/advice-task.json
+```
+
+Use `--task .local-model/advice-task.json` in the run command. Offering the
+operation leaves the model free to skip it. Check the calls to see whether
+it requested advice. An example proposal for this task follows.
+
+```json
+{
+  "tool": "eal_suggest_revisions",
+  "arguments": {
+    "source": {"$state": "source"},
+    "claim": {"$state": "claim"},
+    "assessment_id": {"$state": "assessment_id"},
+    "required_evidence": {"$state": "required_evidence"},
+    "necessary_conditions": {"$state": "necessary_conditions"}
+  }
+}
+```
+
+An inventory entry such as `override` requires an observation. A measured
+negative can satisfy that obligation. Each group in `necessary_conditions`
+lists alternatives. The operator expects at least one test in every group
+to pass before accepting the target claim. Here the operator requires `wire_path` to pass
+before relying on `repair`. The adviser checks this expectation. Adding a
+condition to an advice request leaves both the argument and the host's finish
+rule unchanged. Enforce any indispensable condition separately in the
+argument and in the decision to act.
+
+For advice, copy the task's lists whenever supplied. Omit either list if the
+operator left it out. The model cannot substitute new obligations. The task
+can also fix `max_suggestions` (1–100). Include that field by reference if set.
+Discovery tasks still require an inventory and an assessment from this run.
+Outside discovery mode, both lists are optional and the operator may supply a
+retained assessment ID alongside its exact source and claim. This historical
+lookup leaves the active identifiers unchanged. Once the host dispatches a
+new collection or assessment, the earlier ID no longer qualifies for advice,
+even if the attempt fails. Obtain another assessment or start a separate
+historical task. Uncertain transport ends the run.
+
+The next prompt receives a bounded sample. `report_omitted_suggestions`
+counts suggestions the service left out. `model_omitted_suggestions` counts
+additional suggestions omitted from the prompt. Inspect `analysis_complete`,
+the full native report in `run.calls[].response.structuredContent` and its
+limits before acting. The host records `host_error` on an inconsistent reply
+and withholds its advice. Another collection or assessment removes the old
+advice from subsequent prompts. The call trace retains it for inspection.
+
+Advice cannot replace discovery review, select a collection, revise the source
+or authorise a conclusion. A covered review can coexist with a suggestion
+to repair an inference. Check the affected declarations and test any revision
+in a fresh task, including a case that should retain its previous conclusion.
+
 ## Select an observational catalogue scope
 
 The default catalogue follows native discovery and any operator `allowed_tools`.
+The [revision adviser](#ask-for-advice-on-revising-the-argument) is the exception.
+It requires an explicit listing so existing prompts keep their original scope.
 `--evidence-guided` adds an opt-in scope for observational workflows. It hides
 tools whose required retained identifier is absent and offers `eal_reason` only
 when an authoritative collection ID is known. The offered subset changes after

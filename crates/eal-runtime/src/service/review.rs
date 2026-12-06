@@ -4,6 +4,12 @@ use crate::requirements::Requirements;
 use eal_core::planning::ClaimClosure;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(super) struct ReviewedAssessment {
+    pub(super) program: Program,
+    pub(super) assessment: Value,
+    pub(super) report: Value,
+}
+
 impl ReasoningService {
     /// Inspect every planned predicate, including those on inactive objections.
     /// Coverage concerns the declared tests at the stored time. Only the caller
@@ -15,8 +21,24 @@ impl ReasoningService {
         assessment_id: &str,
         required_evidence: &[String],
     ) -> Result<Value, String> {
-        if required_evidence.is_empty()
-            || required_evidence.len() > self.limits.declarations
+        if required_evidence.is_empty() {
+            return Err("Supply a non-empty, bounded list of required evidence identifiers".into());
+        }
+        Ok(self
+            .reviewed_assessment(source, claim, assessment_id, required_evidence)?
+            .report)
+    }
+
+    // Both operations must use the same source snapshot, retained result and
+    // interpretation of evidence. Only revision advice permits no inventory.
+    pub(super) fn reviewed_assessment(
+        &self,
+        source: &str,
+        claim: &str,
+        assessment_id: &str,
+        required_evidence: &[String],
+    ) -> Result<ReviewedAssessment, String> {
+        if required_evidence.len() > self.limits.declarations
             || required_evidence.iter().any(|id| id.trim().is_empty())
         {
             return Err("Supply a non-empty, bounded list of required evidence identifiers".into());
@@ -123,7 +145,11 @@ impl ReasoningService {
         report["evidence_coverage"] = json!(if covered { "covered" } else { "open" });
         // A partial review could conceal the only unresolved challenge.
         eal_core::canonical::canonical_json_bytes(&report, &self.limits)?;
-        Ok(report)
+        Ok(ReviewedAssessment {
+            program,
+            assessment,
+            report,
+        })
     }
 }
 

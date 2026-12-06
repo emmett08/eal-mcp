@@ -70,7 +70,15 @@ impl Discovery {
 
     // decode_action already checks all supplied task-bound values. Here we
     // also prevent omission of optional arguments that would change identity.
-    pub fn admission_error(tool: &str, args: &Value, state: &HostState) -> Option<String> {
+    pub fn admission_error(&self, tool: &str, args: &Value, state: &HostState) -> Option<String> {
+        if tool == crate::policy::advice::TOOL
+            && self
+                .assessment
+                .as_ref()
+                .is_none_or(|a| a["assessment_id"] != args["assessment_id"])
+        {
+            return Some("Obtain a current assessment before requesting revision advice".into());
+        }
         if (acquires(tool) || tool == "eal_reason")
             && ["source", "context"]
                 .iter()

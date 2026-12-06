@@ -5,7 +5,7 @@ use crate::contract::{
     Catalogue, CompletionGuard, Generator, HostState, RunOptions, Session, SessionConfig,
     SessionError,
 };
-use crate::policy::{self, Action};
+use crate::policy::{self, Action, advice};
 use anyhow::{Context, Result, anyhow, bail};
 use discovery::Discovery;
 use eal_mcp_client::{
@@ -228,7 +228,7 @@ pub fn validate_integer_tokens(arguments: &Value) -> Result<()> {
             !text.contains(['.', 'e', 'E'])
         })
     }
-    for key in ["limit", "offset"] {
+    for key in ["limit", "offset", "max_suggestions"] {
         if let Some(value) = arguments.get(key)
             && !integer(value)
         {
@@ -403,6 +403,10 @@ pub async fn run_policy<S: Session, G: Generator>(
             );
         }
         tools = selected;
+    } else {
+        // Expose advice by explicit request. Preserve existing prompts and
+        // their context budgets when the native catalogue gains this tool.
+        tools.remove(advice::TOOL);
     }
     let started = Instant::now();
     let dispatches_before = session.dispatched_tool_calls();
@@ -413,6 +417,10 @@ pub async fn run_policy<S: Session, G: Generator>(
     let mut completed_calls = BTreeSet::new();
     let mut stop = "step_limit".to_owned();
     let mut fresh_assessment = None;
+    // Ordinary tasks may explicitly start from a retained assessment. Once
+    // collection or reasoning is attempted, even an error supersedes that
+    // input for advice. Historical lookups may still use the old identifier.
+    let mut advice_id = state.get("assessment_id").cloned();
     let mut model_report = None;
     let mut refused_finish = false;
     let mut last: Option<Value> = None;
@@ -473,10 +481,11 @@ pub async fn run_policy<S: Session, G: Generator>(
             Ok(Action::Finish { proposal }) => {
                 attempt["action"] = proposal;
                 let succeeded = last.as_ref().is_some_and(|last| {
-                    !last["response"]
-                        .get("isError")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false)
+                    last.get("host_error").is_none()
+                        && !last["response"]
+                            .get("isError")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false)
                 });
                 if !succeeded {
                     Some("finish requires a completed successful tool result".into())
@@ -532,9 +541,14 @@ pub async fn run_policy<S: Session, G: Generator>(
                 })?;
                 if let Some(error) = discovery
                     .as_ref()
-                    .and_then(|_| Discovery::admission_error(&tool, &arguments, &state))
+                    .and_then(|d| d.admission_error(&tool, &arguments, &state))
                 {
                     Some(error)
+                } else if discovery.is_none()
+                    && tool == advice::TOOL
+                    && advice_id.as_ref() != arguments.get("assessment_id")
+                {
+                    Some("Obtain another assessment before requesting revision advice".into())
                 } else if completed_calls.contains(&identity)
                     && !discovery
                         .as_ref()
@@ -551,6 +565,26 @@ pub async fn run_policy<S: Session, G: Generator>(
                             }
                             let result = policy::result_value(&reply);
                             let mut summary = policy::summary(&reply, &tool);
+                            if tool == advice::TOOL && reply["isError"] != true {
+                                let current =
+                                    discovery.as_ref().and_then(|d| d.assessment.as_ref());
+                                if summary["is_error"] != false
+                                    || !result.is_some_and(|v| {
+                                        advice::matches_request(&arguments, v, current)
+                                    })
+                                {
+                                    summary = advice::invalid();
+                                    call["host_error"] = summary["error"].clone();
+                                }
+                            }
+                            let assesses = matches!(
+                                tool.as_str(),
+                                "eal_reason" | "eal_execute" | "eal_assess_known"
+                            );
+                            if discovery::acquires(&tool) || assesses {
+                                history.retain(|item| item["tool"] != advice::TOOL);
+                                advice_id = None;
+                            }
                             if let Some(discovery) = &mut discovery {
                                 if discovery::acquires(&tool) || tool == "eal_reason" {
                                     // Earlier replies stay in the trace. A superseded
@@ -571,20 +605,16 @@ pub async fn run_policy<S: Session, G: Generator>(
                                     summary["retry_available"] =
                                         json!(discovery.permits_repeat(&identity));
                                 }
-                            } else {
+                            } else if tool != advice::TOOL {
                                 let returned_ids = policy::result_ids(result);
                                 if returned_ids.contains_key("collection_id")
                                     && discovery::acquires(&tool)
                                 {
                                     fresh_assessment = None;
                                 }
-                                if returned_ids.contains_key("assessment_id")
-                                    && matches!(
-                                        tool.as_str(),
-                                        "eal_reason" | "eal_execute" | "eal_assess_known"
-                                    )
-                                {
-                                    fresh_assessment = returned_ids.get("assessment_id").cloned();
+                                if assesses && let Some(id) = returned_ids.get("assessment_id") {
+                                    fresh_assessment = Some(id.clone());
+                                    advice_id = Some(id.clone());
                                 }
                                 state.extend(returned_ids);
                             }

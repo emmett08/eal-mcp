@@ -24,6 +24,7 @@ pub fn assert_inventory(actual: Value, registered: bool) {
             "eal_reason",
             "eal_compile_aspic",
             "eal_review_discovery",
+            "eal_suggest_revisions",
             "eal_explain",
             "eal_packet",
             "eal_grounded",
@@ -40,6 +41,10 @@ pub fn assert_inventory(actual: Value, registered: bool) {
     for tool in tools {
         assert_eq!(tool["inputSchema"]["type"], "object");
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+        if tool["name"] == "eal_suggest_revisions" {
+            assert_eq!(tool["annotations"]["readOnlyHint"], true);
+            assert_eq!(tool["annotations"]["openWorldHint"], false);
+        }
         if ["eal_packet", "eal_assess_known", "eal_get_known_packet"]
             .iter()
             .any(|name| tool["name"] == *name)

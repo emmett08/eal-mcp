@@ -97,6 +97,7 @@ fn float_and_exponent_packet_limits_are_rejected_before_transport() {
     for value in [
         json!({"limit":1.0}),
         json!({"offset":true}),
+        json!({"max_suggestions":2.0}),
         json!({"packet_limits":{"max_bytes":8192.0}}),
         policy::strict_json(r#"{"packet_limits":{"max_bytes":8e3}}"#).unwrap(),
     ] {
@@ -1162,4 +1163,216 @@ async fn changing_order_or_omitting_the_claim_cannot_repeat_an_acquisition() {
     assert_eq!(result["stop"], "unavailable");
     assert_eq!(session.calls.len(), 1);
     assert_eq!(session.calls[0].1["evidence_ids"], json!(["z", "a"]));
+}
+
+const ADVICE: &str = "eal_suggest_revisions";
+const REQUEST: &str = r#"{"tool":"eal_suggest_revisions","arguments":{"source":{"$state":"source"},"claim":{"$state":"claim"},"assessment_id":{"$state":"assessment_id"}}}"#;
+const WITH_SCOPE: &str = r#"{"tool":"eal_suggest_revisions","arguments":{"source":{"$state":"source"},"claim":{"$state":"claim"},"assessment_id":{"$state":"assessment_id"},"required_evidence":{"$state":"required_evidence"},"necessary_conditions":{"$state":"necessary_conditions"}}}"#;
+
+fn advice_task() -> (FakeSession, Value) {
+    let (mut session, mut task) = discovery_task();
+    session.tools.insert(ADVICE.into(), json!({}));
+    task["allowed_tools"] = json!(session.tools.keys().collect::<Vec<_>>());
+    task["state"]["necessary_conditions"] = json!([["trace", "alternative", "trace"]]);
+    session.responses.insert(ADVICE.into(),json!({"structuredContent":{
+        "schema":"EAL/revision-advice/1","advisory_only":true,
+        "assessment_id":"native-assessment","collection_id":"native-collection",
+        "claim":"outcome","claim_status":"contested","assessment_complete":true,
+        "source_digest":"source","assessed_at":"2026-01-02T03:04:05Z",
+        "context_fingerprint":"context","method_registry_fingerprint":"methods",
+        "required_evidence":["trace"],"necessary_conditions":[["alternative", "trace"]],
+        "analysis_complete":true,"analysis_limits":[],"suggestions_complete":true,"omitted_suggestions":0,
+        "suggestions":[{"rule":"possible_condition_bypass","target":{"kind":"argument","id":"shortcut"},
+            "basis":"structural","finding":"Check the path","action":"Inspect dependencies",
+            "observed":{"condition_index":0,"raw":"private input"},"verify":"Reassess"}]
+    }}));
+    (session, task)
+}
+
+#[tokio::test]
+async fn advice_requires_an_explicit_offer_and_cannot_rebind_historical_ids() {
+    let (mut session, _) = advice_task();
+    let mut task = task();
+    task["state"]["assessment_id"] = json!("native-assessment");
+    task["state"]["collection_id"] = json!("newer-collection");
+    let mut proposals = RecordingGenerator::new(&[REQUEST, r#"{"stop":"unavailable"}"#]);
+    let run = run_policy(&mut session, &task, &mut proposals, &RunOptions::default())
+        .await
+        .unwrap();
+    assert!(session.calls.is_empty());
+    assert!(run["attempts"][0]["error"].is_string());
+    assert!(
+        !proposals.messages[0][1]["content"]
+            .as_str()
+            .unwrap()
+            .contains(ADVICE)
+    );
+
+    task["allowed_tools"] = json!([ADVICE]);
+    let report = &mut session.responses.get_mut(ADVICE).unwrap()["structuredContent"];
+    report["required_evidence"] = json!([]);
+    report["necessary_conditions"] = json!([]);
+    let mut proposals = RecordingGenerator::new(&[REQUEST, FINISH]);
+    let run = run_policy(&mut session, &task, &mut proposals, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(run["stop"], "finished");
+    assert!(
+        proposals.messages[1][1]["content"]
+            .as_str()
+            .unwrap()
+            .contains("Inspect dependencies")
+    );
+    assert_eq!(run["state_ids"]["collection_id"], "newer-collection");
+}
+
+#[tokio::test]
+async fn advice_preserves_operator_conditions_and_never_substitutes_for_discovery_review() {
+    let (mut session, task) = advice_task();
+    let mut proposals = RecordingGenerator::new(&[ASSESS, REQUEST, WITH_SCOPE, FINISH, FINISH]);
+    let run = run_policy(&mut session, &task, &mut proposals, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(run["stop"], "finished", "{run}");
+    assert!(run["attempts"][1]["error"].is_string());
+    assert_eq!(session.calls[1].0, ADVICE);
+    assert_eq!(
+        session.calls[1].1["necessary_conditions"],
+        task["state"]["necessary_conditions"]
+    );
+    let prompt = proposals.messages[3][1]["content"].as_str().unwrap();
+    assert!(prompt.contains("Inspect dependencies"));
+    assert!(!prompt.contains("private input"));
+    assert_eq!(session.calls[2].0, "eal_review_discovery");
+    assert_eq!(run["calls"][2]["initiated_by"], "host");
+    assert_eq!(run["accepted_review"]["assessment_id"], "native-assessment");
+}
+
+#[tokio::test]
+async fn superseded_advice_leaves_the_prompt_and_cannot_be_requested_as_current() {
+    let (mut session, task) = advice_task();
+    let distinct = WITH_SCOPE.replace(r#""arguments":{"#, r#""arguments":{"max_suggestions":2,"#);
+    let mut proposals =
+        RecordingGenerator::new(&[ASSESS, WITH_SCOPE, COLLECT, &distinct, UNAVAILABLE]);
+    let run = run_policy(&mut session, &task, &mut proposals, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(session.calls.len(), 3);
+    assert!(
+        run["attempts"][3]["error"]
+            .as_str()
+            .unwrap()
+            .contains("current assessment")
+    );
+    assert!(
+        !proposals.messages[3][1]["content"]
+            .as_str()
+            .unwrap()
+            .contains("Inspect dependencies")
+    );
+    assert_eq!(run["state_ids"]["collection_id"], "later");
+    assert!(run.get("accepted_review").is_none());
+}
+
+#[tokio::test]
+async fn inconsistent_advice_is_retained_but_cannot_supply_feedback_or_a_successful_last_call() {
+    for (key, value) in [
+        ("source_digest", json!("other")),
+        ("assessment_id", json!("other")),
+        ("necessary_conditions", json!([])),
+        ("advisory_only", json!(false)),
+        ("assessment_complete", json!(false)),
+        ("analysis_limits", json!(["search exhausted"])),
+    ] {
+        let (mut session, task) = advice_task();
+        session.responses.get_mut(ADVICE).unwrap()["structuredContent"][key] = value;
+        let mut proposals =
+            RecordingGenerator::new(&[ASSESS, REVIEW, WITH_SCOPE, FINISH, UNAVAILABLE]);
+        let run = run_policy(&mut session, &task, &mut proposals, &RunOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(run["stop"], "unavailable", "{key}: {run}");
+        assert!(run["calls"][2]["host_error"].is_string());
+        assert_eq!(run["review_summary"]["finish_permitted"], true);
+        assert_eq!(run["state_ids"]["assessment_id"], "native-assessment");
+        assert!(
+            !proposals.messages[3][1]["content"]
+                .as_str()
+                .unwrap()
+                .contains("Inspect dependencies")
+        );
+    }
+}
+
+#[test]
+fn advice_distinguishes_native_limits_and_prompt_omissions_without_changing_identifiers() {
+    let (mut session, _) = advice_task();
+    let reply = session.responses.get_mut(ADVICE).unwrap();
+    let report = &mut reply["structuredContent"];
+    report["suggestions_complete"] = json!(false);
+    report["omitted_suggestions"] = json!(4);
+    let mut long = report["suggestions"][0].clone();
+    long["target"]["id"] = json!("α\n".repeat(5000));
+    report["suggestions"].as_array_mut().unwrap().push(long);
+    let view = policy::summary(reply, ADVICE);
+    assert!(view.to_string().len() <= 3000);
+    assert_eq!(view["suggestions"][0]["target"]["id"], "shortcut");
+    assert_eq!(view["suggestions"][0]["observed"]["condition_index"], 0);
+    assert_eq!(view["suggestions"].as_array().unwrap().len(), 1);
+    assert_eq!(view["report_omitted_suggestions"], 4);
+    assert_eq!(view["model_omitted_suggestions"], 1);
+    assert_eq!(view["report_suggestions_complete"], false);
+    assert_eq!(view["advisory_only"], true);
+    assert_eq!(view["details_omitted"], true);
+    assert!(!view.to_string().contains("private input"));
+}
+
+#[tokio::test]
+async fn ordinary_collection_supersedes_advice_even_on_tool_failure() {
+    for failed in [false, true] {
+        let (mut session, _) = advice_task();
+        let mut task = task();
+        task["allowed_tools"] = json!([ADVICE, "eal_collect_claim"]);
+        task["state"]["assessment_id"] = json!("native-assessment");
+        if failed {
+            session
+                .responses
+                .insert("eal_collect_claim".into(), json!({"isError":true}));
+        }
+        let mut proposals = script(&[COLLECT, REQUEST, r#"{"stop":"unavailable"}"#]);
+        let run = run_policy(&mut session, &task, &mut proposals, &RunOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(session.calls.len(), 1);
+        assert!(
+            run["attempts"][1]["error"]
+                .as_str()
+                .unwrap()
+                .contains("another assessment")
+        );
+    }
+}
+
+#[test]
+fn advice_retains_diagnostic_witnesses_and_rejects_inconsistent_completion() {
+    let (mut session, _) = advice_task();
+    let reply = session.responses.get_mut(ADVICE).unwrap();
+    let facts = json!({"example_gap":"upstream","requirements":"unresolved","omitted_inputs":["wire_path"],
+        "predicate_failures":[{"path":"unit","issue":"not_met"}]});
+    reply["structuredContent"]["suggestions"][0]["observed"] = facts.clone();
+    reply["structuredContent"]["independent_checks"] = json!(["Inspect other causes"]);
+    reply["structuredContent"]["condition_results"] = json!({"trace":"unresolved"});
+    let view = policy::summary(reply, ADVICE);
+    assert_eq!(view["independent_checks"][0], "Inspect other causes");
+    assert_eq!(view["condition_results"]["trace"], "unresolved");
+    assert_eq!(view["suggestions"][0]["observed"], facts);
+    reply["structuredContent"]["assessment_complete"] = json!(false);
+    assert_eq!(policy::summary(reply, ADVICE)["is_error"], true);
+    reply["structuredContent"]["analysis_complete"] = json!(false);
+    reply["structuredContent"]["analysis_limits"] = json!(["Interrupted"]);
+    reply["structuredContent"]["suggestions_complete"] = json!(false);
+    let view = policy::summary(reply, ADVICE);
+    assert_eq!(view["first_analysis_limit"], "Interrupted");
+    assert_eq!(view["analysis_complete"], false);
+    assert_eq!(view["assessment_complete"], false);
 }

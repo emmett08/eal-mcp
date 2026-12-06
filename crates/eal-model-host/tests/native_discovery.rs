@@ -355,3 +355,72 @@ async fn authorised_repeat_recovers_after_access_returns() -> anyhow::Result<()>
     assert!(report.get("handoff").is_none());
     session.close().await
 }
+
+#[tokio::test]
+#[ignore = "requires installed native companions and EAL_MODEL_NATIVE, see docs/local-model-host.md"]
+async fn native_revision_finding_and_discovery_permission_remain_distinct() -> anyhow::Result<()> {
+    let (work, mut session, mut task) = fixture().await?;
+    let path = work.path().join("override.json");
+    let mut trace: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    trace["value"]["decoder_unit"] = json!("ms");
+    trace["value"]["applied_scale"] = json!(1000);
+    fs::write(path, serde_json::to_vec(&trace)?)?;
+    let source = task["state"]["source"].as_str().unwrap().replace(
+        "  argument attribute =",
+        "  argument shortcut = [premises diagnosis] via trace_selection => attribution\n  argument attribute =",
+    );
+    task["state"]["source"] = json!(source);
+    task["state"]["claim"] = json!("attribution");
+    task["state"]["required_evidence"] = json!(["override"]);
+    task["state"]["necessary_conditions"] = json!([["wire_path"]]);
+    task["allowed_tools"] = json!([
+        "eal_execute",
+        "eal_suggest_revisions",
+        "eal_review_discovery"
+    ]);
+    let advice = action(
+        "eal_suggest_revisions",
+        &[
+            "source",
+            "claim",
+            "assessment_id",
+            "required_evidence",
+            "necessary_conditions",
+        ],
+    );
+    let proposals = [
+        execute(),
+        advice,
+        json!({"finish":true}),
+        json!({"finish":true}),
+    ];
+    let mut script = ScriptGenerator::new(proposals.iter().map(ToString::to_string));
+    let run = run_policy(&mut session, &task, &mut script, &RunOptions::default()).await?;
+    let call = &run["calls"][1];
+    assert!(call.get("host_error").is_none(), "{call}");
+    let report = &call["response"]["structuredContent"];
+    assert_eq!(report["advisory_only"], true, "{call}");
+    assert!(
+        report["suggestions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["rule"] == "required_condition_bypassed" && s["target"]["id"] == "shortcut"),
+        "{report}"
+    );
+    let view = eal_model_host::policy::summary(&call["response"], "eal_suggest_revisions");
+    let first = &view["suggestions"][0];
+    assert_eq!(first["target"]["id"], "shortcut");
+    assert_eq!(
+        first["observed"]["alternatives"],
+        json!([{"id":"wire_path","requirements":"not_met"}])
+    );
+    assert_eq!(run["calls"][2]["initiated_by"], "host");
+    assert_eq!(run["calls"][2]["tool"], "eal_review_discovery");
+    assert_eq!(run["stop"], "finished");
+    assert_eq!(
+        run["accepted_review"]["assessment_id"],
+        report["assessment_id"]
+    );
+    session.close().await
+}

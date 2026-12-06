@@ -102,7 +102,10 @@ The following instruction can accompany an EAL file and the host's list.
 3. Call the operator tool `eal_review_discovery` with the exact source, claim,
    retained assessment ID and independent minimum. The [example commands](../examples/executable/root-cause/README.md)
    use the equivalent text host operation `review_discovery`.
-4. Follow the report back to the evidence, amend the argument or acquire the
+4. Use [revision advice](revision-advice.md) to check whether an alternative
+   route can support the claim without a necessary result. Verify proposed
+   changes against the incident and a case where the answer should differ.
+5. Follow the report back to the evidence, amend the argument or acquire the
    missing observations, and reassess. Reopen the question when revisions,
    configuration, observation age or contrary evidence change its basis.
 
