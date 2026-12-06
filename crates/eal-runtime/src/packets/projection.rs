@@ -15,6 +15,27 @@ use eal_core::{
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
+/// Only a complete scalar comparison fits the packet vocabulary. An expression
+/// can contain private literals. Count its omission without copying its syntax.
+pub(super) fn typed_result(proposition: &Value) -> Option<Value> {
+    let comparison = proposition.get("result")?;
+    if !comparison["expression"].is_null() || !scalar(&comparison["expected"]) {
+        return None;
+    }
+    let operator = comparison["operator"].as_str()?;
+    if !matches!(operator, "==" | "!=" | "<" | "<=" | ">" | ">=") {
+        return None;
+    }
+    let path = bounded(comparison.get("path"))?;
+    let unit = bounded(proposition.get("unit"))?;
+    Some(json!({
+        "path": path,
+        "operator": operator,
+        "expected": comparison["expected"],
+        "unit": unit
+    }))
+}
+
 impl AssessmentPacketBuilder {
     pub(super) fn argument(
         &self,

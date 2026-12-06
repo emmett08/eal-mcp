@@ -9,7 +9,7 @@ mod graph;
 mod projection;
 pub(crate) use projection::collection_records;
 pub(crate) mod shape;
-use shape::{bounded, digest, identifier, ids, record_identifier, scalar, state};
+use shape::{bounded, digest, identifier, ids, record_identifier, state};
 
 pub const PACKET_SCHEMA: &str = "EAL/assessment-packet/4";
 pub(crate) const METHOD_TEST_LIMIT: usize = 16;
@@ -218,13 +218,12 @@ impl AssessmentPacketBuilder {
                 .as_object_mut()
                 .expect("constructed object")
                 .extend(self.claim_meaning(entry, &mut omitted));
-            if let Some(proposition) = entry.get("proposition").and_then(Value::as_object)
-                && let Some(comparison) = proposition.get("result").and_then(Value::as_object)
-                && comparison.get("expected").is_some_and(scalar)
-            {
-                claim["typed_result"] = json!({"path": bounded(comparison.get("path")),
-                    "operator": comparison.get("operator").filter(|v| v.as_str().is_some_and(|s| ["==", "!=", "<", "<=", ">", ">="].contains(&s))),
-                    "expected": comparison["expected"], "unit": bounded(proposition.get("unit"))});
+            if let Some(proposition) = entry.get("proposition").filter(|p| !p.is_null()) {
+                if let Some(comparison) = projection::typed_result(proposition) {
+                    claim["typed_result"] = comparison;
+                } else {
+                    add(&mut omitted, "typed_results", 1);
+                }
             }
             packet["claims"][name] = claim;
         }

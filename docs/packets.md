@@ -43,6 +43,23 @@ Counts refer to entries or references removed at each limit. For example, one
 argument may lose both its section entry and a reference in a claim. Summing
 those counts would double count the argument.
 
+### Check the selected claim’s result condition
+
+For a simple comparison such as `result lower >= 0`, the selected claim’s
+`typed_result` gives the field, operator, threshold and unit. A compound
+condition such as `result lower >= 0 and lower < 1` needs both tests.
+The packet cannot express that conjunction in a single comparison. The
+builder omits the condition, counts it in `omitted.typed_results` and sets
+`summary_complete=false`. The same rule applies if any comparison field
+falls outside the projection limits. The count covers selected claims.
+Premise summaries contain only their status, statement and qualifications.
+
+An expression can contain private values. An authorised reviewer can inspect
+the full explanation for the same assessment. Increasing the byte allowance
+cannot add the expression to the packet. Earlier version 4 builders could
+omit these comparisons without a count. Retrieve a fresh projection when
+the decision depends on an absent condition.
+
 ### Read a method comparison
 
 `arguments[argument_id].method_result.require_results` gives the first 16

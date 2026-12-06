@@ -597,6 +597,7 @@ fn check_omitted(value: &Value) -> Result<(), String> {
                 "claims",
                 "claim_statements",
                 "claim_statement_bytes",
+                "typed_results",
                 "premise_traversal",
                 "premise_claims",
                 "objection_premise_routes",
