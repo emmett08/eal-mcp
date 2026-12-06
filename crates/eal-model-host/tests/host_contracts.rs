@@ -109,7 +109,9 @@ struct FakeSession {
     tools: Catalogue,
     calls: Vec<(String, Value)>,
     reply: Value,
+    responses: std::collections::BTreeMap<String, Value>,
     fail: bool,
+    reject_review: bool,
 }
 impl FakeSession {
     fn new() -> Self {
@@ -117,7 +119,9 @@ impl FakeSession {
             tools: tools(),
             calls: Vec::new(),
             reply: json!({"isError":false,"structuredContent":{"valid":true}}),
+            responses: Default::default(),
             fail: false,
+            reject_review: false,
         }
     }
 }
@@ -126,9 +130,14 @@ impl Session for FakeSession {
         &self.tools
     }
     async fn call(&mut self, name: &str, args: &Value) -> Result<Value, SessionError> {
+        if self.reject_review && name == "eal_review_discovery" {
+            return Err(SessionError::Admission("review arguments rejected".into()));
+        }
         self.calls.push((name.into(), args.clone()));
         if self.fail {
             Err(SessionError::Transport("connection lost after send".into()))
+        } else if let Some(reply) = self.responses.get(name) {
+            Ok(reply.clone())
         } else if name == "eal_collect_claim" {
             Ok(json!({"structuredContent":{"collection_id":"native-collection"}}))
         } else if name == "eal_reason" {
@@ -146,9 +155,10 @@ fn script(values: &[&str]) -> ScriptGenerator {
 }
 
 #[tokio::test]
-async fn early_finish_is_rejected_then_corrected() {
+async fn ordinary_tasks_can_correct_repeated_early_finish_proposals() {
     let mut session = FakeSession::new();
     let mut generator = script(&[
+        r#"{"finish":true}"#,
         r#"{"finish":true}"#,
         r#"{"tool":"eal_validate","arguments":{"source":{"$state":"source"}}}"#,
         r#"{"finish":true}"#,
@@ -163,6 +173,7 @@ async fn early_finish_is_rejected_then_corrected() {
     .unwrap();
     assert_eq!(result["stop"], "finished");
     assert!(result["attempts"][0]["error"].is_string());
+    assert!(result["attempts"][1]["error"].is_string());
     assert_eq!(session.calls.len(), 1);
 }
 #[tokio::test]
@@ -202,6 +213,7 @@ async fn uncertain_transport_stops_after_one_send() {
     .unwrap();
     assert_eq!(result["stop"], "transport_error");
     assert_eq!(session.calls.len(), 1);
+    assert!(result.get("handoff").is_none());
 }
 #[tokio::test]
 async fn filtered_exposure_is_enforced_at_proposal_boundary() {
@@ -605,4 +617,549 @@ fn cli_missing_bundle_fails_closed_and_retains_failure_without_starting_mcp() {
 #[test]
 fn cli_bad_bundle_fails_closed_and_retains_failure_without_starting_mcp() {
     reject_invalid_cli_bundle_before_native_spawn(true);
+}
+
+#[test]
+fn discovery_gaps_survive_projection_and_oversized_details_remain_explicit() {
+    let mut reply = json!({"structuredContent":{"claim":"outcome","claim_status":"supported",
+        "assessment_complete":true,"evidence_coverage":"open","unresolved_evidence":["trace"]}});
+    let compact = policy::summary(&reply, "eal_review_discovery");
+    assert_eq!(compact["unresolved_evidence"], json!(["trace"]));
+    reply["structuredContent"]["unresolved_evidence"] = json!(["a".repeat(3500)]);
+    let bounded = policy::summary(&reply, "eal_review_discovery");
+    assert_eq!(bounded["details_omitted"], true);
+    assert_eq!(bounded["claim_status"], "supported");
+    assert_eq!(bounded["evidence_coverage"], "open");
+    assert!(bounded.get("unresolved_evidence").is_none());
+}
+
+const ASSESS: &str = r#"{"tool":"eal_reason","arguments":{"source":{"$state":"source"},"context":{"$state":"context"},"now":{"$state":"now"},"collection_id":{"$state":"collection_id"}}}"#;
+const REVIEW: &str = r#"{"tool":"eal_review_discovery","arguments":{"source":{"$state":"source"},"claim":{"$state":"claim"},"required_evidence":{"$state":"required_evidence"},"assessment_id":{"$state":"assessment_id"}}}"#;
+const FINISH: &str = r#"{"finish":true}"#;
+const UNAVAILABLE: &str = r#"{"stop":"unavailable","question":"Was the trace recorded?","attempted":"Requested the trace","blocker":"Need permission to read it"}"#;
+const COLLECT: &str = r#"{"tool":"eal_collect_claim","arguments":{"source":{"$state":"source"},"claim":{"$state":"claim"},"context":{"$state":"context"}}}"#;
+
+fn discovery_task() -> (FakeSession, Value) {
+    let mut session = FakeSession::new();
+    session
+        .tools
+        .insert("eal_review_discovery".into(), json!({}));
+    session.responses.insert("eal_reason".into(),json!({"structuredContent":{
+        "valid":true,"complete":true,"claims":{"outcome":{"status":"contested"}},
+        "assessment_id":"native-assessment","collection_id":"native-collection",
+        "assessed_at":"2026-01-02T03:04:05Z","source_digest":"source","context_fingerprint":"context","method_registry_fingerprint":"methods"
+    }}));
+    session.responses.insert(
+        "eal_collect_claim".into(),
+        json!({"structuredContent":{
+            "source_digest":"source","context":{"location":"B"},"collection_id":"later"
+        }}),
+    );
+    session.reply = json!({"structuredContent":{"schema":"EAL/discovery-review/1",
+        "collection_id":"native-collection","assessed_at":"2026-01-02T03:04:05Z","source_digest":"source","context_fingerprint":"context","method_registry_fingerprint":"methods",
+        "claim":"outcome","assessment_id":"native-assessment","assessment_complete":true,
+        "undeclared_evidence":[],"disconnected_evidence":[],"unresolved_evidence":[],"missing_provenance":[],"inconclusive_reviews":[],"unresolved_methods":[],
+        "evidence_coverage":"covered","claim_status":"contested","required_evidence":["trace"]}});
+    let mut task = task();
+    task["requires_discovery_review"] = json!(true);
+    task["state"]["required_evidence"] = json!(["trace"]);
+    task["state"]["collection_id"] = json!("native-collection");
+    (session, task)
+}
+
+fn host_handoff(run: &Value) -> &Value {
+    assert!(run.get("accepted_review").is_none());
+    let handoff = &run["handoff"];
+    assert_eq!(handoff["origin"], "host");
+    assert_eq!(handoff["stop"], run["stop"]);
+    assert_eq!(handoff["claim"], "outcome");
+    for field in ["question", "attempted", "blocker"] {
+        assert!(
+            handoff[field]
+                .as_str()
+                .is_some_and(|s| !s.trim().is_empty()),
+            "{field}: {handoff}"
+        );
+    }
+    let steps = handoff["next_steps"].as_array().unwrap();
+    assert!(!steps.is_empty());
+    assert!(
+        steps
+            .iter()
+            .all(|s| s.as_str().is_some_and(|s| !s.trim().is_empty()))
+    );
+    handoff
+}
+
+#[tokio::test]
+async fn guarded_finish_requires_review_but_allows_a_completed_adverse_finding() {
+    let (mut session, task) = discovery_task();
+    let weakened = REVIEW.replace(r#"{"$state":"required_evidence"}"#, r#"["other"]"#);
+    let mut generator = script(&[ASSESS, &weakened, REVIEW, FINISH]);
+    let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert!(result["attempts"][1]["error"].is_string());
+    assert!(result["attempts"][2].get("host_action").is_none());
+    assert_eq!(session.calls.len(), 2);
+    assert_eq!(result["stop"], "finished");
+    assert_eq!(
+        result["last_result"]["structuredContent"]["claim_status"],
+        "contested"
+    );
+}
+
+#[tokio::test]
+async fn early_finish_invokes_one_task_bound_review_then_shows_the_result() {
+    for covered in [true, false] {
+        let (mut session, task) = discovery_task();
+        if !covered {
+            session.reply["structuredContent"]["evidence_coverage"] = json!("open");
+            session.reply["structuredContent"]["unresolved_evidence"] = json!(["trace"]);
+        }
+        let mut generator =
+            RecordingGenerator::new(&[ASSESS, FINISH, FINISH, FINISH, FINISH, UNAVAILABLE]);
+        let run = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(session.calls.len(), 2);
+        assert_eq!(session.calls[1].0, "eal_review_discovery");
+        assert_eq!(
+            session.calls[1].1,
+            json!({
+                "source":"A","claim":"outcome","assessment_id":"native-assessment","required_evidence":["trace"]
+            })
+        );
+        assert_eq!(run["attempts"][1]["action"], json!({"finish":true}));
+        assert_eq!(
+            run["attempts"][1]["host_action"]["tool"],
+            "eal_review_discovery"
+        );
+        assert_eq!(run["calls"][1]["initiated_by"], "host");
+        let next_prompt = generator.messages[2][1]["content"].as_str().unwrap();
+        assert!(next_prompt.contains(&format!(r#""finish_permitted":{covered}"#)));
+        if covered {
+            assert!(next_prompt.contains(r#""evidence_coverage":"covered""#));
+            assert_eq!(run["stop"], "finished");
+            assert_eq!(run["attempts"].as_array().unwrap().len(), 3);
+            assert_eq!(run["accepted_review"]["claim_status"], "contested");
+            assert!(run.get("handoff").is_none());
+        } else {
+            for messages in &generator.messages[2..] {
+                let prompt = messages[1]["content"].as_str().unwrap();
+                assert!(prompt.contains(r#""unresolved_evidence":["trace"]"#));
+            }
+            assert_eq!(run["stop"], "stalled");
+            assert_eq!(run["attempts"].as_array().unwrap().len(), 4);
+            assert!(run["attempts"][2].get("host_action").is_none());
+            assert!(run["attempts"][3].get("host_action").is_none());
+            let handoff = host_handoff(&run);
+            assert_eq!(handoff.get("model_report"), Some(&Value::Null));
+            assert_eq!(handoff["assessment"]["assessment_id"], "native-assessment");
+            assert_eq!(handoff["collection_origin"], "supplied");
+            assert_eq!(handoff.get("collection_call"), Some(&Value::Null));
+            assert_eq!(handoff["records"], json!([]));
+            assert_eq!(handoff["acquisition_failures"], json!([]));
+            assert_eq!(handoff["findings"]["unresolved_evidence"], json!(["trace"]));
+        }
+    }
+}
+
+#[tokio::test]
+async fn host_review_on_the_final_step_cannot_supply_a_second_finish() {
+    let (mut session, task) = discovery_task();
+    let mut generator = script(&[ASSESS, FINISH, FINISH]);
+    let run = run_policy(
+        &mut session,
+        &task,
+        &mut generator,
+        &RunOptions {
+            max_steps: 2,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(session.calls.len(), 2);
+    assert_eq!(run["calls"][1]["initiated_by"], "host");
+    assert_eq!(run["stop"], "step_limit");
+    let handoff = host_handoff(&run);
+    assert_eq!(handoff["assessment"]["claim_status"], "contested");
+    assert_eq!(handoff["findings"]["unresolved_evidence"], json!([]));
+    assert_eq!(run["review_summary"]["finish_permitted"], true);
+}
+
+#[tokio::test]
+async fn discovery_can_stop_before_review_without_inventing_findings() {
+    for (actions, max_steps, stop) in [
+        (vec![], 2, "generation_error"),
+        (vec![ASSESS], 1, "step_limit"),
+        (vec![FINISH, FINISH], 3, "stalled"),
+    ] {
+        let (mut session, task) = discovery_task();
+        let run = run_policy(
+            &mut session,
+            &task,
+            &mut script(&actions),
+            &RunOptions {
+                max_steps,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(run["stop"], stop);
+        let handoff = host_handoff(&run);
+        assert_eq!(handoff["collection_id"], "native-collection");
+        assert_eq!(handoff["collection_origin"], "supplied");
+        assert_eq!(
+            handoff["required_evidence"],
+            task["state"]["required_evidence"]
+        );
+        assert_eq!(handoff.get("findings"), Some(&Value::Null));
+        assert_eq!(handoff.get("model_report"), Some(&Value::Null));
+        if actions == [ASSESS] {
+            assert_eq!(handoff["assessment"]["assessment_id"], "native-assessment");
+            assert_eq!(session.calls.len(), 1);
+        } else {
+            assert_eq!(handoff.get("assessment"), Some(&Value::Null));
+            assert!(session.calls.is_empty());
+        }
+    }
+}
+
+#[tokio::test]
+async fn intervening_proposals_break_the_finish_loop_and_model_reports_stay_attributed() {
+    // A distinct proposal can be refused before dispatch or perform real work.
+    for intervening in [REVIEW, COLLECT] {
+        let (mut session, task) = discovery_task();
+        let mut generator = script(&[FINISH, intervening, FINISH, UNAVAILABLE]);
+        let run = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(run["stop"], "unavailable");
+        let handoff = host_handoff(&run);
+        let proposal: Value = serde_json::from_str(UNAVAILABLE).unwrap();
+        assert_eq!(handoff["model_report"], proposal);
+        assert_ne!(handoff["attempted"], proposal["attempted"]);
+        assert_ne!(handoff["blocker"], proposal["blocker"]);
+        assert_eq!(handoff["acquisition_failures"], json!([]));
+    }
+}
+
+#[tokio::test]
+async fn rejected_host_review_does_not_count_as_a_dispatch_between_finish_proposals() {
+    let (mut session, task) = discovery_task();
+    session.reject_review = true;
+    let mut generator = script(&[ASSESS, FINISH, FINISH, UNAVAILABLE]);
+    let run = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(run["stop"], "stalled");
+    assert_eq!(session.calls.len(), 1);
+    assert_eq!(run["attempts"].as_array().unwrap().len(), 3);
+    assert_eq!(run["attempts"][1]["error"], "review arguments rejected");
+    let handoff = host_handoff(&run);
+    assert_eq!(handoff["checks"].as_array().unwrap().len(), 1);
+    assert_eq!(handoff.get("findings"), Some(&Value::Null));
+}
+
+#[tokio::test]
+async fn early_finish_cannot_override_the_operator_tool_allowlist() {
+    let (mut session, mut task) = discovery_task();
+    task["allowed_tools"] = json!(["eal_reason"]);
+    let mut generator = script(&[ASSESS, FINISH, UNAVAILABLE]);
+    let run = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(session.calls.len(), 1);
+    assert!(run["attempts"][1].get("host_action").is_none());
+    assert_eq!(run["stop"], "unavailable");
+}
+
+#[tokio::test]
+async fn early_finish_cannot_trigger_review_of_a_superseded_assessment() {
+    let (mut session, task) = discovery_task();
+    let mut generator = script(&[ASSESS, COLLECT, FINISH, UNAVAILABLE]);
+    let run = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(session.calls.len(), 2);
+    assert!(run["attempts"][2].get("host_action").is_none());
+    assert_eq!(run["stop"], "unavailable");
+}
+
+#[tokio::test]
+async fn open_incomplete_or_mismatched_reviews_cannot_finish_even_with_support() {
+    for (field, value) in [
+        ("evidence_coverage", json!("open")),
+        ("assessment_complete", json!(false)),
+        ("assessment_id", json!("other")),
+        ("collection_id", json!("other")),
+        ("source_digest", json!("other")),
+        ("context_fingerprint", json!("other")),
+        ("method_registry_fingerprint", json!("other")),
+        ("assessed_at", json!("2026-01-02T03:04:06Z")),
+        ("required_evidence", json!(["other"])),
+        ("claim_status", json!("unsupported")),
+        ("missing_provenance", Value::Null),
+        ("inconclusive_reviews", json!(["trace"])),
+        ("unresolved_methods", json!(["rival"])),
+        ("unresolved_methods", Value::Null),
+        ("claim", json!("other")),
+        ("schema", Value::Null),
+    ] {
+        let (mut session, task) = discovery_task();
+        session.responses.get_mut("eal_reason").unwrap()["structuredContent"]["claims"]["outcome"]
+            ["status"] = json!("supported");
+        session.reply["structuredContent"]["claim_status"] = json!("supported");
+        session.reply["structuredContent"][field] = value;
+        let mut generator = script(&[ASSESS, REVIEW, FINISH, UNAVAILABLE]);
+        let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(result["stop"], "unavailable", "{field}: {result}");
+        assert!(result["attempts"][2]["error"].is_string());
+        assert_eq!(result["review_summary"]["is_error"], true);
+        assert!(result["review_summary"].get("evidence_coverage").is_none());
+        assert_eq!(host_handoff(&result).get("findings"), Some(&Value::Null));
+    }
+}
+
+#[tokio::test]
+async fn reviewing_history_after_collection_keeps_the_result_only_in_the_trace() {
+    let (mut session, task) = discovery_task();
+    let mut generator = RecordingGenerator::new(&[ASSESS, COLLECT, REVIEW, FINISH, UNAVAILABLE]);
+    let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    let historical = &result["calls"][2]["response"]["structuredContent"];
+    assert_eq!(historical["collection_id"], "native-collection");
+    assert_eq!(historical["evidence_coverage"], "covered");
+    assert_eq!(result["state_ids"]["collection_id"], "later");
+    assert_eq!(result["stop"], "unavailable");
+    assert!(result.get("accepted_review").is_none());
+    assert!(result.get("review_summary").is_none());
+    let handoff = host_handoff(&result);
+    assert_eq!(handoff["collection_id"], "later");
+    assert_eq!(handoff.get("assessment"), Some(&Value::Null));
+    assert_eq!(handoff.get("findings"), Some(&Value::Null));
+    let prompt = generator.messages[3][1]["content"].as_str().unwrap();
+    assert!(prompt.contains(r#""current_review":false"#));
+    assert!(!prompt.contains(r#""evidence_coverage":"covered""#));
+}
+
+#[tokio::test]
+async fn explicit_review_of_incomplete_assessment_keeps_its_gaps_visible() {
+    let (mut session, task) = discovery_task();
+    session.responses.get_mut("eal_reason").unwrap()["structuredContent"]["complete"] =
+        json!(false);
+    let review = &mut session.reply["structuredContent"];
+    review["assessment_complete"] = json!(false);
+    review["evidence_coverage"] = json!("open");
+    review["unresolved_methods"] = json!(["rival"]);
+    let mut generator = script(&[ASSESS, REVIEW, FINISH, UNAVAILABLE]);
+    let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(result["stop"], "unavailable");
+    assert_eq!(result["review_summary"]["finish_permitted"], false);
+    assert_eq!(result["review_summary"]["evidence_coverage"], "open");
+    assert_eq!(
+        result["review_summary"]["unresolved_methods"],
+        json!(["rival"])
+    );
+    let handoff = host_handoff(&result);
+    assert_eq!(handoff["findings"]["unresolved_methods"], json!(["rival"]));
+    let steps = handoff["next_steps"].to_string().to_lowercase();
+    assert!(
+        steps.contains("diagnostics") && steps.contains("gaps"),
+        "{steps}"
+    );
+}
+
+#[tokio::test]
+async fn collecting_again_reopens_a_reviewed_investigation() {
+    let (mut session, task) = discovery_task();
+    let mut generator = RecordingGenerator::new(&[ASSESS, REVIEW, COLLECT, FINISH, UNAVAILABLE]);
+    let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(result["stop"], "unavailable");
+    assert!(result["attempts"][3]["error"].is_string());
+    let before = generator.messages[2][1]["content"].as_str().unwrap();
+    let after = generator.messages[3][1]["content"].as_str().unwrap();
+    assert!(before.contains(r#""finish_permitted":true"#));
+    assert!(!after.contains(r#""finish_permitted":true"#));
+    assert!(result.get("review_summary").is_none());
+    let handoff = host_handoff(&result);
+    assert_eq!(handoff["collection_id"], "later");
+    assert_eq!(handoff.get("assessment"), Some(&Value::Null));
+    assert_eq!(handoff.get("findings"), Some(&Value::Null));
+}
+
+#[tokio::test]
+async fn failed_acquisition_cannot_be_undone_by_a_successful_lookup() {
+    let (mut session, task) = discovery_task();
+    session
+        .responses
+        .insert("eal_collect_claim".into(), json!({"isError":true}));
+    session.tools.insert("eal_explain".into(), json!({}));
+    session.responses.insert(
+        "eal_explain".into(),
+        session.responses["eal_reason"].clone(),
+    );
+    let explain =
+        r#"{"tool":"eal_explain","arguments":{"assessment_id":{"$state":"assessment_id"}}}"#;
+    let mut generator = script(&[ASSESS, REVIEW, COLLECT, explain, FINISH, UNAVAILABLE]);
+    let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(result["stop"], "unavailable");
+    assert!(result["state_ids"].get("collection_id").is_none());
+    assert!(result.get("accepted_review").is_none());
+    assert_eq!(session.calls.len(), 4);
+    let handoff = host_handoff(&result);
+    assert_eq!(
+        handoff["model_report"]["question"],
+        "Was the trace recorded?"
+    );
+    assert_eq!(handoff.get("collection_id"), Some(&Value::Null));
+    assert_eq!(handoff.get("assessment"), Some(&Value::Null));
+    assert_eq!(handoff.get("findings"), Some(&Value::Null));
+}
+
+#[tokio::test]
+async fn discovery_requires_the_task_time_context_and_collection_even_if_native_arguments_are_optional()
+ {
+    let (mut session, task) = discovery_task();
+    let mut proposals = Vec::new();
+    for field in ["now", "context", "collection_id"] {
+        let mut action: Value = serde_json::from_str(ASSESS).unwrap();
+        action["arguments"].as_object_mut().unwrap().remove(field);
+        proposals.push(action.to_string());
+    }
+    proposals.push(UNAVAILABLE.into());
+    let result = run_policy(
+        &mut session,
+        &task,
+        &mut ScriptGenerator::new(proposals),
+        &RunOptions::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(result["stop"], "unavailable");
+    assert!(session.calls.is_empty());
+}
+
+#[tokio::test]
+async fn repeat_permission_is_bounded_and_specific_to_retained_access_failures() {
+    let reordered = r#"{"tool":"eal_collect_claim","arguments":{"claim":{"$state":"claim"},"context":{"$state":"context"},"source":{"$state":"source"}}}"#;
+    for (allowed, error, expected) in [
+        (false, "FileNotFoundError", 1),
+        (true, "FileNotFoundError", 2),
+        (true, "PermissionError", 2),
+        (true, "RuntimeError", 1),
+        (true, "ok", 1),
+    ] {
+        let (mut session, mut task) = discovery_task();
+        task["allow_discovery_retry"] = json!(allowed);
+        let record = if error == "ok" {
+            json!({"tool":"reader","status":"ok"})
+        } else {
+            json!({"tool":"reader","status":"error","error":{"type":error}})
+        };
+        session.responses.get_mut("eal_collect_claim").unwrap()["structuredContent"]["records"] =
+            json!({"trace":record});
+        let mut proposals = script(&[COLLECT, reordered, COLLECT, UNAVAILABLE]);
+        let result = run_policy(&mut session, &task, &mut proposals, &RunOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(result["stop"], "unavailable");
+        assert_eq!(session.calls.len(), expected, "{allowed} {error}");
+        let handoff = host_handoff(&result);
+        if error == "ok" {
+            assert_eq!(handoff["acquisition_failures"], json!([]));
+        } else {
+            assert_eq!(handoff["acquisition_failures"][0]["evidence_id"], "trace");
+            assert_eq!(handoff["acquisition_failures"][0]["error_type"], error);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_new_collection_replaces_acquisition_errors_even_if_generation_then_fails() {
+    let (mut session, task) = discovery_task();
+    session.responses.get_mut("eal_collect_claim").unwrap()["structuredContent"]["records"] =
+        json!({"trace":{"tool":"reader","status":"error","error":{"type":"PermissionError"}}});
+    session.tools.insert("eal_collect".into(), json!({}));
+    session.responses.insert(
+        "eal_collect".into(),
+        json!({"structuredContent":{
+            "source_digest":"source", "context":{"location":"B"}, "collection_id":"replacement",
+            "records":{"trace":{"tool":"reader","status":"ok"}}
+        }}),
+    );
+    let collect = r#"{"tool":"eal_collect","arguments":{"source":{"$state":"source"},"context":{"$state":"context"},"evidence_ids":["trace"]}}"#;
+    let mut generator = script(&[COLLECT, collect]);
+    let run = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(run["stop"], "generation_error");
+    assert_eq!(
+        run["calls"][0]["response"]["structuredContent"]["records"]["trace"]["error"]["type"],
+        "PermissionError"
+    );
+    let handoff = host_handoff(&run);
+    assert_eq!(handoff["collection_id"], "replacement");
+    assert_eq!(handoff["collection_origin"], "run");
+    assert_eq!(handoff["collection_call"], 1);
+    assert_eq!(handoff["acquisition_failures"], json!([]));
+}
+
+#[tokio::test]
+async fn permission_never_replays_uncertain_dispatch() {
+    let (mut session, mut task) = discovery_task();
+    task["allow_discovery_retry"] = json!(true);
+    session.fail = true;
+    let mut proposals = script(&[COLLECT, COLLECT]);
+    let result = run_policy(&mut session, &task, &mut proposals, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(result["stop"], "transport_error");
+    assert_eq!(session.calls.len(), 1);
+    assert!(result["state_ids"].get("collection_id").is_none());
+    assert_eq!(result["uncertain_tool_call_attempts"], 1);
+    let handoff = host_handoff(&result);
+    assert_eq!(handoff.get("collection_id"), Some(&Value::Null));
+    assert_eq!(handoff.get("collection_origin"), Some(&Value::Null));
+    assert_eq!(handoff["acquisition_failures"], json!([]));
+    assert!(handoff["blocker"].as_str().unwrap().contains("uncertain"));
+    assert_eq!(handoff["checks"][0]["tool"], "eal_collect_claim");
+    assert_eq!(handoff["checks"][0]["outcome"], "uncertain");
+    assert!(
+        handoff["next_steps"][0]
+            .as_str()
+            .unwrap()
+            .contains("before")
+    );
+}
+
+#[tokio::test]
+async fn changing_order_or_omitting_the_claim_cannot_repeat_an_acquisition() {
+    let (mut session, task) = discovery_task();
+    session.tools.insert("eal_collect".into(), json!({}));
+    session.tools.insert("eal_execute".into(), json!({}));
+    let mut proposals = script(&[
+        r#"{"tool":"eal_collect","arguments":{"source":"A","context":{"location":"B"},"evidence_ids":["z","a"]}}"#,
+        r#"{"tool":"eal_collect","arguments":{"source":"A","context":{"location":"B"},"evidence_ids":["a","z"]}}"#,
+        r#"{"tool":"eal_execute","arguments":{"source":"A","context":{"location":"B"},"now":{"$state":"now"}}}"#,
+        UNAVAILABLE,
+    ]);
+    let result = run_policy(&mut session, &task, &mut proposals, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(result["stop"], "unavailable");
+    assert_eq!(session.calls.len(), 1);
+    assert_eq!(session.calls[0].1["evidence_ids"], json!(["z", "a"]));
 }

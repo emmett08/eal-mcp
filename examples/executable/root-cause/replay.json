@@ -1,0 +1,25 @@
+{
+  "observed_at": "2026-11-15T09:00:00Z",
+  "context": {},
+  "request": {
+    "tool": "paired_trial",
+    "tool_version": "1",
+    "input": {
+      "client": "c7",
+      "retry_delay": 1500,
+      "path": "wire"
+    },
+    "context": {}
+  },
+  "value": {
+    "changed_only": "decoder_unit",
+    "original_unit": "s",
+    "original_ms": 1500000,
+    "corrected_unit": "ms",
+    "corrected_ms": 1500,
+    "original_source": "wire",
+    "corrected_source": "wire",
+    "decoder_input": 1500,
+    "applied_scale": 1
+  }
+}

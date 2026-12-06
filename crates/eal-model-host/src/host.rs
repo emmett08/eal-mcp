@@ -1,14 +1,18 @@
 //! Persistent official-SDK MCP execution with task-bound proposal admission.
+mod discovery;
+mod handoff;
 use crate::contract::{
     Catalogue, CompletionGuard, Generator, HostState, RunOptions, Session, SessionConfig,
     SessionError,
 };
 use crate::policy::{self, Action};
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
+use discovery::Discovery;
 use eal_mcp_client::{
     client::{self, ClientTarget, McpClient, StdioTarget},
     schema,
 };
+pub use handoff::failed_discovery_run;
 use rmcp::model::{CallToolRequestParams, CallToolResponse, PaginatedRequestParams};
 use serde_json::{Value, json};
 use std::{
@@ -28,6 +32,11 @@ pub struct NativeSession {
     pub discovery_pages: usize,
 }
 impl NativeSession {
+    /// Number of tool requests dispatched, including any with uncertain outcomes.
+    pub fn dispatch_count(&self) -> usize {
+        self.dispatched
+    }
+
     pub async fn connect(config: SessionConfig) -> Result<Self> {
         if config.timeout.is_zero() || config.timeout > Duration::from_secs(3600) {
             bail!("timeout must be positive and at most 3600 seconds");
@@ -35,8 +44,14 @@ impl NativeSession {
         if !(1..=16 * 1024 * 1024).contains(&config.max_result_bytes) {
             bail!("result byte bound must be between 1 and 16 MiB");
         }
-        let executable = config.executable.canonicalize()?;
-        let workspace = config.workspace.canonicalize()?;
+        let executable = config
+            .executable
+            .canonicalize()
+            .context("resolve the native executable")?;
+        let workspace = config
+            .workspace
+            .canonicalize()
+            .context("resolve the operator workspace")?;
         if !executable.is_file() || !workspace.is_dir() {
             bail!("executable must be a file and workspace a directory");
         }
@@ -50,7 +65,9 @@ impl NativeSession {
             "stdio".into(),
         ];
         if let Some(registry) = config.registry {
-            let path = registry.canonicalize()?;
+            let path = registry
+                .canonicalize()
+                .context("resolve the tool registry")?;
             if !path.is_file() {
                 bail!("registry must be an existing file");
             }
@@ -299,8 +316,7 @@ pub fn evidence_guidance_rule() -> Value {
         "native_schema_changed":false, "task_kind_used":false})
 }
 
-/// Apply only operator catalogue scope. The model still chooses an offered tool
-/// and supplies its arguments through the unchanged task-bound admission path.
+/// Apply operator catalogue scope to model calls and host discovery reviews.
 pub fn evidence_guided_catalogue(tools: &Catalogue, state: &HostState) -> Catalogue {
     let retained = |key: &str| {
         state
@@ -348,6 +364,24 @@ pub async fn run_policy<S: Session, G: Generator>(
             .cloned()
             .ok_or_else(|| anyhow!("task requires host state object"))?,
     };
+    let review_required = match task.get("requires_discovery_review") {
+        None => false,
+        Some(flag) => flag
+            .as_bool()
+            .ok_or_else(|| anyhow!("requires_discovery_review must be boolean"))?,
+    };
+    let allow_retry = match task.get("allow_discovery_retry") {
+        None => false,
+        Some(flag) => flag
+            .as_bool()
+            .ok_or_else(|| anyhow!("allow_discovery_retry must be boolean"))?,
+    };
+    if allow_retry && !review_required {
+        bail!("allow_discovery_retry requires discovery review");
+    }
+    let mut discovery = review_required
+        .then(|| Discovery::new(&state, allow_retry))
+        .transpose()?;
     let mut tools = session.tools().clone();
     if let Some(allowed) = task.get("allowed_tools") {
         let allowed = allowed
@@ -378,7 +412,9 @@ pub async fn run_policy<S: Session, G: Generator>(
     let mut calls = Vec::new();
     let mut completed_calls = BTreeSet::new();
     let mut stop = "step_limit".to_owned();
-    let mut fresh_assessment = false;
+    let mut fresh_assessment = None;
+    let mut model_report = None;
+    let mut refused_finish = false;
     let mut last: Option<Value> = None;
     let mut input_tokens = 0usize;
     let mut output_tokens = 0usize;
@@ -407,7 +443,31 @@ pub async fn run_policy<S: Session, G: Generator>(
         if options.evidence_guided {
             attempt["visible_tools"] = json!(visible_tools.keys().collect::<Vec<_>>());
         }
-        let action = policy::decode_action(&generation.text, visible_tools, &state);
+        let action = if review_required {
+            policy::decode_discovery_action(&generation.text, visible_tools, &state)
+        } else {
+            policy::decode_action(&generation.text, visible_tools, &state)
+        };
+        let proposes_finish = review_required && matches!(&action, Ok(Action::Finish { .. }));
+        // An early finish can spend this step on the required read-only review.
+        // Keep the original proposal and use the same catalogue, task bindings,
+        // duplicate suppression and transport handling as an explicit request.
+        let action = match action {
+            Ok(Action::Finish { proposal })
+                if discovery.as_ref().is_some_and(Discovery::awaiting_review)
+                    && visible_tools.contains_key("eal_review_discovery") =>
+            {
+                attempt["action"] = proposal;
+                let request = json!({"tool":"eal_review_discovery","arguments":{
+                    "source":{"$state":"source"}, "claim":{"$state":"claim"},
+                    "assessment_id":{"$state":"assessment_id"},
+                    "required_evidence":{"$state":"required_evidence"}
+                }});
+                attempt["host_action"] = request.clone();
+                policy::decode_discovery_action(&request.to_string(), visible_tools, &state)
+            }
+            other => other,
+        };
         let admission_error = match action {
             Err(error) => Some(error.to_string()),
             Ok(Action::Finish { proposal }) => {
@@ -420,11 +480,21 @@ pub async fn run_policy<S: Session, G: Generator>(
                 });
                 if !succeeded {
                     Some("finish requires a completed successful tool result".into())
-                } else if options.completion_guard == CompletionGuard::AssessmentRequested
+                } else if !review_required
+                    && options.completion_guard == CompletionGuard::AssessmentRequested
                     && task.get("requires_assessment").and_then(Value::as_bool) == Some(true)
-                    && !fresh_assessment
+                    && fresh_assessment.is_none()
                 {
                     Some("the requested assessment is incomplete; use the retained collection_id for reasoning".into())
+                } else if discovery.as_ref().is_some_and(|d| d.accepted.is_none()) {
+                    // Keep the outstanding checks visible across repeated refusals.
+                    if let Some(feedback) =
+                        discovery.as_ref().and_then(|d| d.review_feedback.as_ref())
+                    {
+                        history.retain(|item| item != feedback);
+                        history.push(feedback.clone());
+                    }
+                    Some("finish requires eal_review_discovery for the latest assessment with complete computation and covered evidence. Resolve open checks or describe the blocker".into())
                 } else {
                     stop = "finished".into();
                     attempts.push(attempt);
@@ -432,6 +502,9 @@ pub async fn run_policy<S: Session, G: Generator>(
                 }
             }
             Ok(Action::Stop { proposal, reason }) => {
+                if review_required {
+                    model_report = Some(proposal.clone());
+                }
                 attempt["action"] = proposal;
                 stop = reason;
                 attempts.push(attempt);
@@ -442,47 +515,94 @@ pub async fn run_policy<S: Session, G: Generator>(
                 tool,
                 arguments,
             }) => {
-                attempt["action"] = proposal;
-                let call_identity = json!({"tool":tool,"arguments":arguments});
-                let identity = serde_json::to_string(&if options.canonical_call_identity {
+                let host_review = attempt.get("host_action").is_some();
+                if !host_review {
+                    attempt["action"] = proposal;
+                }
+                let mut call_identity = json!({"tool":tool,"arguments":arguments});
+                if review_required {
+                    Discovery::normalise_call(&tool, &mut call_identity["arguments"]);
+                }
+                let identity = serde_json::to_string(&if options.canonical_call_identity
+                    || review_required
+                {
                     canonical_value(&call_identity)
                 } else {
                     call_identity
                 })?;
-                if completed_calls.contains(&identity) {
+                if let Some(error) = discovery
+                    .as_ref()
+                    .and_then(|_| Discovery::admission_error(&tool, &arguments, &state))
+                {
+                    Some(error)
+                } else if completed_calls.contains(&identity)
+                    && !discovery
+                        .as_ref()
+                        .is_some_and(|d| d.permits_repeat(&identity))
+                {
                     Some("identical call already completed; use its retained result".into())
                 } else {
                     let tick = Instant::now();
                     match session.call(&tool, &arguments).await {
                         Ok(reply) => {
+                            let mut call = json!({"tool":tool,"arguments":arguments,"response":reply,"elapsed_seconds":tick.elapsed().as_secs_f64()});
+                            if host_review {
+                                call["initiated_by"] = json!("host");
+                            }
+                            let result = policy::result_value(&reply);
+                            let mut summary = policy::summary(&reply, &tool);
+                            if let Some(discovery) = &mut discovery {
+                                if discovery::acquires(&tool) || tool == "eal_reason" {
+                                    // Earlier replies stay in the trace. A superseded
+                                    // finish permission must leave the next prompt.
+                                    history.retain(|item| item["tool"] != "eal_review_discovery");
+                                }
+                                discovery.record(&tool, &identity, result, &mut state);
+                                if tool == "eal_review_discovery" {
+                                    discovery.record_review(
+                                        calls.len(),
+                                        &arguments,
+                                        result,
+                                        &state,
+                                        &mut summary,
+                                    );
+                                }
+                                if discovery::acquires(&tool) {
+                                    summary["retry_available"] =
+                                        json!(discovery.permits_repeat(&identity));
+                                }
+                            } else {
+                                let returned_ids = policy::result_ids(result);
+                                if returned_ids.contains_key("collection_id")
+                                    && discovery::acquires(&tool)
+                                {
+                                    fresh_assessment = None;
+                                }
+                                if returned_ids.contains_key("assessment_id")
+                                    && matches!(
+                                        tool.as_str(),
+                                        "eal_reason" | "eal_execute" | "eal_assess_known"
+                                    )
+                                {
+                                    fresh_assessment = returned_ids.get("assessment_id").cloned();
+                                }
+                                state.extend(returned_ids);
+                            }
                             completed_calls.insert(identity);
-                            let call = json!({"tool":tool,"arguments":arguments,"response":reply,"elapsed_seconds":tick.elapsed().as_secs_f64()});
-                            let returned_ids = policy::result_ids(policy::result_value(&reply));
-                            if returned_ids.contains_key("collection_id")
-                                && matches!(
-                                    tool.as_str(),
-                                    "eal_collect" | "eal_collect_claim" | "eal_execute"
-                                )
-                            {
-                                fresh_assessment = false;
-                            }
-                            if returned_ids.contains_key("assessment_id")
-                                && matches!(
-                                    tool.as_str(),
-                                    "eal_reason" | "eal_execute" | "eal_assess_known"
-                                )
-                            {
-                                fresh_assessment = true;
-                            }
-                            state.extend(returned_ids);
-                            history.push(policy::summary(&reply, &tool));
+                            history.push(summary);
                             calls.push(call.clone());
                             last = Some(call);
                             None
                         }
                         Err(SessionError::Admission(error)) => Some(error),
                         Err(SessionError::Transport(error)) => {
+                            if let Some(discovery) = &mut discovery {
+                                discovery.record(&tool, &identity, None, &mut state);
+                            }
                             uncertain_dispatches += 1;
+                            if review_required {
+                                attempt["uncertain_tool"] = json!(tool);
+                            }
                             attempt["error"] = error.into();
                             stop = "transport_error".into();
                             attempts.push(attempt);
@@ -492,15 +612,24 @@ pub async fn run_policy<S: Session, G: Generator>(
                 }
             }
         };
+        let refused = proposes_finish && admission_error.is_some();
         if let Some(error) = admission_error {
             attempt["error"] = error.clone().into();
             history.push(json!({"admission_error":error}));
         }
         attempts.push(attempt);
+        // A permitted finish already returned above. One refusal gives the
+        // model a turn to change its proposal after seeing the explanation.
+        if refused && refused_finish {
+            stop = "stalled".into();
+            break;
+        }
+        refused_finish = refused;
     }
     let state_ids: HostState = state
-        .into_iter()
+        .iter()
         .filter(|(key, _)| key.ends_with("_id"))
+        .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
     let mut report = json!({"schema":"eal.tool-use-run/1","task_id":task.get("id"),"allowed_tools":tools.keys().collect::<Vec<_>>(),
         "stop":stop,"attempts":attempts,"calls":calls,"state_ids":state_ids,
@@ -508,6 +637,19 @@ pub async fn run_policy<S: Session, G: Generator>(
         "input_tokens":input_tokens,"output_tokens":output_tokens,
         "tool_dispatches":session.dispatched_tool_calls().zip(dispatches_before).map(|(a,b)|a.saturating_sub(b)),"uncertain_tool_call_attempts":uncertain_dispatches,
         "host_variant":{"prompt":options.prompt,"completion_guard":options.completion_guard,"canonical_call_identity":options.canonical_call_identity}});
+    if let Some(discovery) = discovery {
+        report["host_variant"]["requires_discovery_review"] = json!(true);
+        report["host_variant"]["canonical_call_identity"] = json!(true);
+        report["host_variant"]["allow_discovery_retry"] = json!(allow_retry);
+        if let Some(feedback) = &discovery.review_feedback {
+            report["review_summary"] = feedback.clone();
+        }
+        if stop == "finished" {
+            report["accepted_review"] = json!(discovery.accepted);
+        } else {
+            report["handoff"] = handoff::build(task, &state, &report, &discovery, model_report);
+        }
+    }
     if options.evidence_guided {
         report["host_variant"]["evidence_guided"] = evidence_guidance_rule();
         report["discovered_catalogue"] = serde_json::to_value(session.tools())?;

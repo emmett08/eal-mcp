@@ -140,6 +140,12 @@ impl Operations {
                     preference: request.preference.as_deref(),
                 },
             ),
+            OperationRequest::ReviewDiscovery(request) => self.service.review_discovery(
+                &request.source,
+                &request.claim,
+                &request.assessment_id,
+                &request.required_evidence,
+            ),
             OperationRequest::Explain(request) => self
                 .service
                 .explain(&request.assessment_id, request.claim.as_deref()),

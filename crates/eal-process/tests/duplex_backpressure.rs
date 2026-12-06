@@ -3,18 +3,17 @@
 use eal_process::{Supervisor, duplex::DuplexRequest};
 use rustix::{
     event::{PollFd, PollFlags},
+    fs::{Mode, OFlags, open},
     process::{Pid, Signal},
 };
 use std::{
     collections::BTreeMap,
-    fs,
+    fs::{self, File},
     io::{self, BufRead, BufReader, Read, Write},
     net::Shutdown,
-    os::unix::{
-        fs::DirBuilderExt,
-        net::{UnixListener, UnixStream},
-    },
-    path::PathBuf,
+    os::unix::{fs::DirBuilderExt, net::UnixStream},
+    path::{Path, PathBuf},
+    process::Command,
     time::{Duration, Instant, SystemTime},
 };
 
@@ -33,9 +32,54 @@ fn poll_readable(fd: &impl std::os::fd::AsFd) -> io::Result<()> {
     Ok(())
 }
 
-fn fixture(path: &std::path::Path) {
-    let mut control = UnixStream::connect(path).unwrap();
-    control
+// The supervisor already exercises UnixStream. Private FIFOs let the test
+// coordinate with the collector even where binding a socket path is forbidden.
+// Open both ends before spawning so neither the parent nor the fixture blocks
+// waiting for a peer to open the other end.
+fn control_pipe(path: &Path) -> (File, File) {
+    // rustix omits mkfifoat on Apple targets. Use the POSIX utility on both.
+    assert!(
+        Command::new("mkfifo")
+            .args(["-m", "600"])
+            .arg(path)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let flags = OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let reader = open(path, flags | OFlags::RDONLY, Mode::empty()).unwrap();
+    let writer = open(path, flags | OFlags::WRONLY, Mode::empty()).unwrap();
+    (reader.into(), writer.into())
+}
+
+// Bound both startup and the wait for EOF after cancellation.
+fn read_control(file: &mut File, bytes: &mut [u8]) -> io::Result<usize> {
+    let started = Instant::now();
+    let mut count = 0;
+    while count < bytes.len() {
+        if started.elapsed() >= Duration::from_secs(2) {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        match file.read(&mut bytes[count..]) {
+            Ok(0) => break,
+            Ok(n) => count += n,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => poll_readable(file)?,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(count)
+}
+
+fn fixture(path: &Path) {
+    let mut control = File::open(path.join("probes")).unwrap();
+    // Keep this writer alive throughout the loop. Its closure is observed by
+    // the parent independently of the supervisor's acknowledgement.
+    let mut lifetime = File::options()
+        .write(true)
+        .open(path.join("lifetime"))
+        .unwrap();
+    lifetime
         .write_all(&std::process::id().to_le_bytes())
         .unwrap();
     let input = io::stdin();
@@ -46,7 +90,7 @@ fn fixture(path: &std::path::Path) {
             return;
         }
         // Observe the pipe without consuming any of its bytes. Replies pass
-        // through the supervised stdout path, not this private control socket.
+        // through the supervised stdout path, independently of the control pipes.
         let queued = rustix::io::ioctl_fionread(&input).unwrap();
         writeln!(output, "{REPORT}{}:{queued}", u64::from_le_bytes(probe)).unwrap();
         output.flush().unwrap();
@@ -56,12 +100,11 @@ fn fixture(path: &std::path::Path) {
 struct Directory(PathBuf);
 impl Directory {
     fn new() -> Self {
-        // Darwin's sockaddr_un path is short; do not use its long TMPDIR here.
         let nonce = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let path = PathBuf::from(format!("/tmp/eal-bp-{}-{nonce:x}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("eal-bp-{}-{nonce:x}", std::process::id()));
         fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
         Self(path)
     }
@@ -122,7 +165,7 @@ fn report(reader: &mut BufReader<UnixStream>, probe: u64, started: Instant) -> i
 fn establish_backpressure(
     writer: &mut UnixStream,
     reader: &mut BufReader<UnixStream>,
-    control: &mut UnixStream,
+    control: &mut File,
 ) -> io::Result<(usize, u64, u64)> {
     let started = Instant::now();
     let mut written = 0;
@@ -172,13 +215,12 @@ fn establish_backpressure(
 #[test]
 fn duplex_cancellation_while_child_input_is_backpressured() {
     if let Some(path) = std::env::var_os(FIXTURE) {
-        fixture(std::path::Path::new(&path));
+        fixture(Path::new(&path));
         return;
     }
     let directory = Directory::new();
-    let socket = directory.0.join("s");
-    let listener = UnixListener::bind(&socket).unwrap();
-    listener.set_nonblocking(true).unwrap();
+    let (initial_reader, mut control) = control_pipe(&directory.0.join("probes"));
+    let (mut lifetime, initial_writer) = control_pipe(&directory.0.join("lifetime"));
     let session_started = Instant::now();
     let mut process = Supervisor::new(env!("CARGO_BIN_EXE_eal-process-supervisor").into())
         .duplex(
@@ -189,7 +231,7 @@ fn duplex_cancellation_while_child_input_is_backpressured() {
                     "duplex_cancellation_while_child_input_is_backpressured".into(),
                     "--nocapture".into(),
                 ],
-                environment: BTreeMap::from([(FIXTURE.into(), socket.to_str().unwrap().into())]),
+                environment: BTreeMap::from([(FIXTURE.into(), ".".into())]),
                 cwd: directory.0.clone(),
                 timeout: Duration::from_secs(10),
                 max_input_bytes: 8 * 1024 * 1024,
@@ -199,41 +241,28 @@ fn duplex_cancellation_while_child_input_is_backpressured() {
             None,
         )
         .unwrap();
-    let startup = Instant::now();
-    let mut control = loop {
-        match listener.accept() {
-            Ok((control, _)) => break control,
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                assert!(
-                    startup.elapsed() < Duration::from_secs(2),
-                    "collector did not connect"
-                );
-                poll_readable(&listener).unwrap();
-            }
-            Err(error) => panic!("collector connection failed: {error}"),
-        }
-    };
-    // Darwin inherits the listener's nonblocking mode on accepted sockets.
-    // This control channel uses bounded blocking reads, unlike the tested stream.
-    control.set_nonblocking(false).unwrap();
-    control
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .unwrap();
-    control
-        .set_write_timeout(Some(Duration::from_secs(2)))
-        .unwrap();
     let mut identity = [0; 4];
-    control.read_exact(&mut identity).unwrap();
+    assert_eq!(
+        read_control(&mut lifetime, &mut identity).unwrap(),
+        identity.len()
+    );
+    // The PID confirms the collector has opened both ends. Leave it the sole
+    // reader of probes and sole writer of the lifetime pipe before cancelling.
+    drop(initial_reader);
+    drop(initial_writer);
     let mut group = OwnedGroup(Some(
         Pid::from_raw(i32::try_from(u32::from_le_bytes(identity)).unwrap()).unwrap(),
     ));
     let mut reader = BufReader::new(process.stream.try_clone().unwrap());
     let witnessed = establish_backpressure(&mut process.stream, &mut reader, &mut control);
+    // With no data pending, WouldBlock proves the collector still owns a writer.
+    // Keep the probe writer open until we observe EOF on the lifetime pipe.
+    let live = lifetime.read(&mut [0; 1]);
     let cancellation_was_early = session_started.elapsed() < Duration::from_secs(5);
     let cancelled = Instant::now();
     let closed = process.owner.close();
     let acknowledged_before_deadline = session_started.elapsed() < Duration::from_secs(9);
-    let eof = control.read(&mut [0; 1]);
+    let eof = read_control(&mut lifetime, &mut [0; 1]);
     if closed.is_ok() || matches!(eof, Ok(0)) {
         // An acknowledged group or closed fixture capability needs no PID kill.
         group.0.take();
@@ -253,6 +282,10 @@ fn duplex_cancellation_while_child_input_is_backpressured() {
     assert!(
         witnessed.is_ok(),
         "backpressure was not established: {witnessed:?}"
+    );
+    assert!(
+        matches!(&live, Err(error) if error.kind() == io::ErrorKind::WouldBlock),
+        "collector lost its execution capability before cancellation: {live:?}"
     );
     assert!(
         cancellation_was_early && acknowledged_before_deadline,

@@ -1,0 +1,29 @@
+[tools.release_log]
+kind = "json_file"
+version = "1"
+path = "deployment.json"
+
+[tools.upstream_schema]
+kind = "json_file"
+version = "1"
+path = "specification.json"
+
+[tools.paired_trial]
+kind = "json_file"
+version = "1"
+path = "replay.json"
+
+[tools.decision_trace]
+kind = "json_file"
+version = "1"
+path = "override.json"
+
+[tools.patch_trial]
+kind = "json_file"
+version = "1"
+path = "patch_replay.json"
+
+[tools.control_trial]
+kind = "json_file"
+version = "1"
+path = "regression.json"

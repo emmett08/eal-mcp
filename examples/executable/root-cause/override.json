@@ -1,0 +1,21 @@
+{
+  "observed_at": "2026-11-15T09:00:00Z",
+  "context": {},
+  "request": {
+    "tool": "decision_trace",
+    "tool_version": "1",
+    "input": {
+      "trace": "T17",
+      "client": "c7"
+    },
+    "context": {}
+  },
+  "value": {
+    "used_override": false,
+    "selected_source": "wire",
+    "decoded_ms": 1500000,
+    "decoder_input": 1500,
+    "decoder_unit": "s",
+    "applied_scale": 1
+  }
+}

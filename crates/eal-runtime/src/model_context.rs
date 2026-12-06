@@ -164,26 +164,8 @@ impl ModelContextBuilder {
                 .as_object_mut()
                 .ok_or("Packet evidence entry must be an object")?;
             evidence.remove("observation_id");
-            let issues = evidence
-                .get("availability_issues")
-                .map(|v| {
-                    v.as_array()
-                        .ok_or("Packet availability issues must be a list")
-                })
-                .transpose()?
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .collect::<BTreeSet<_>>();
-            let requirements = if evidence.get("status") == Some(&json!("available")) {
-                "met"
-            } else if !availability_issues_omitted
-                && issues == BTreeSet::from(["predicate_not_met"])
-            {
-                "not_met"
-            } else {
-                "unresolved"
-            };
+            let requirements =
+                crate::requirements::Requirements::classify(evidence, availability_issues_omitted);
             evidence.insert("requirements".into(), json!(requirements));
         }
         Ok(Value::Object(result))
@@ -522,5 +504,7 @@ pub const CONTEXT_INSTRUCTION: &str = concat!(
     "time_status records whether its interval applies. Earlier project notes may ",
     "describe superseded assessments: do not present an old conclusion as current. ",
     "A missing or truncated statement does not provide complete claim meaning. ",
+    "An inactive objection may lack evidence. Check the rival prediction and its ",
+    "inputs before excluding it. Assessment completion covers computation only. ",
     "Report unresolved or omitted information explicitly; do not invent observations.\n"
 );

@@ -23,6 +23,7 @@ pub fn assert_inventory(actual: Value, registered: bool) {
             "eal_prepare",
             "eal_reason",
             "eal_compile_aspic",
+            "eal_review_discovery",
             "eal_explain",
             "eal_packet",
             "eal_grounded",

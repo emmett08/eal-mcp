@@ -15,6 +15,7 @@ pub mod packets;
 pub mod private_sqlite;
 pub mod process;
 pub mod registered_assessment;
+mod requirements;
 pub mod reuse;
 pub mod scheduler;
 pub mod service;

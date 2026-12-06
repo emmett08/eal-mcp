@@ -102,9 +102,23 @@ literal object keys and number identity with the evaluator's JSON features.
 The modified SDK archive, checksum, license and exact patch application are
 recorded. Normal builds do not execute its upstream build script.
 
-The default operator exposure publishes thirteen tools for description, source
-formatting/validation/planning, interface preparation, collection, execution,
-reasoning, formal compilation, explanation, packets and grounded graphs. Registered exposure publishes
+The default operator exposure publishes fourteen tools. These cover source
+inspection and planning, interface preparation, collection, execution,
+reasoning, formal compilation, explanation, discovery review, packets and grounded
+graphs.
+
+For [root cause analysis](root-cause-discovery.md), call `eal_review_discovery`
+(text host operation `review_discovery`). Supply the assessed `source`, the
+`claim`, the stored `assessment_id` and a non-empty `required_evidence` list.
+Choose tool observations independently of the proposed explanation.
+For a calculation, list its observed inputs. An investigation might require a
+deployed revision check and a replay that distinguishes two possible causes.
+The review matches retained observations to those IDs, flags inconclusive scoped
+reviews and unresolved methods, and examines all evidence on the claim's support and objection paths. It reads the historical assessment
+without running collectors. Reassess after collecting new observations. An
+omission from both the source and the list still needs independent review.
+
+Registered exposure publishes
 `eal_sources`, `eal_find_claims`, `eal_assess_known` and `eal_get_known_packet`
 for a configured allowlist:
 

@@ -7,10 +7,11 @@ inference, tokenisation and MCP execution without a Python runtime or Python
 adapter code.
 The host checks each proposal against the discovered schema and authoritative
 source, context, assessment time and returned identifiers before dispatch.
-Those identity checks apply to arguments present in the proposal. An omitted
+In ordinary tasks those checks apply to arguments present in the proposal. An omitted
 optional argument retains the native default, including the native assessment
 time when `now` is omitted. Requests that require an explicit time therefore
-need inspection of the retained arguments and native result.
+need inspection of the retained arguments and native result. The optional
+discovery check below also enforces the requested assessment time.
 
 An MCP client connects to tools. The process running the language model loads
 its adapter weights. Connecting an existing client to `eal-mcp` therefore leaves
@@ -161,16 +162,197 @@ manifest.
 
 The `eal.local-model-run/1` output retains verified bundle identities,
 configuration, initialisation, catalogue and the nested `run` trace.
-The outer status describes trace capture. Runtime, model and close errors retain
-a failed result and return a nonzero exit status. A recorded policy run can
-reach its step limit or retain a transport error, so inspect `run.stop`, admission
-errors and each native response under
+The outer status describes trace capture. Setup, policy and close errors
+can give a failed result and a nonzero exit status. A recorded policy run can
+reach its step limit or retain a generation or transport error. Inspect
+`run.stop`, admission errors and each native response under
 `run.calls[].response.structuredContent`. A `finished` policy run records
 the model’s finish decision. Determine operation completion from the actual
 native calls and responses. For assessment requests, interpret the native
 `valid`, `complete` and claim-status fields to decide what was established.
 A completed call can return an unsupported claim or a validation diagnostic.
 Uncertain transport outcomes are retained without automatic replay.
+
+## Require discovery review before accepting finish
+
+For an investigation, set `requires_discovery_review` on the task. This option
+defaults to false. The following task uses the [retry example](../examples/executable/root-cause/).
+Use the verified model bundle described above. Run these commands from the
+repository root after building the release binaries.
+
+```sh
+mkdir -p .local-model
+jq -n --rawfile source examples/executable/root-cause/case.eal '
+{
+  schema: "eal.tool-use-task/1",
+  id: "review-retry-repair",
+  request: "Execute repair at the supplied time and review its evidence. Producer p4 specifies milliseconds in schema/retry.json. Replay alone cannot distinguish a seconds decoder from extra scaling or a configured override. The T17 decision trace must establish the conversion and selected path. Check the patch replay and configured control. Identify unresolved alternatives and report what to obtain next if blocked.",
+  requires_discovery_review: true,
+  allow_discovery_retry: false,
+  state: {
+    source: $source, context: {}, claim: "repair", now: "2026-11-15T09:01:00Z",
+    required_evidence: ["deployment","specification","replay","override","patch_replay","regression"]
+  },
+  allowed_tools: ["eal_execute","eal_review_discovery"]
+}' > .local-model/review-task.json
+
+run=$(mktemp -d "$PWD/.local-model/discovery.XXXXXXXX")
+cp examples/executable/root-cause/*.json examples/executable/root-cause/tools.toml "$run/"
+target/release/eal-model-host run \
+  --base "$EAL_MODEL_BASE" --adapter "$EAL_MODEL_ADAPTER" \
+  --task .local-model/review-task.json \
+  --native-executable "$PWD/target/release/eal-mcp" \
+  --workspace "$run" --registry "$run/tools.toml" --output "$run/run.json"
+jq '.run | {stop, accepted_review, review_summary, handoff,
+             calls: [.calls[] | {tool, initiated_by}]}' "$run/run.json"
+```
+
+To test the missing observation, repeat the commands from `run=$(mktemp …)`
+in a fresh directory. After copying the fixtures and before starting the host,
+run `mv "$run/override.json" "$run/withheld"`. Check that the host withholds
+completion and records a [handover](#resume-an-unfinished-investigation).
+
+The operator chooses the minimum external observations independently of the
+argument. Include the evidence IDs for the actual inputs. Here the EAL
+calculation `wire_path` reads the external trace `override`. The review checks
+the calculation through the argument and requires provenance for `override`.
+Supply `state.now` for a historical assessment. Otherwise the server uses
+the current time. Keep imports and tool configuration under operator control.
+
+The model sees references to source and context. Put a short, approved account
+of the inference in `request`, including the upstream revision, plausible rivals
+and the observation that distinguishes them. Keep sensitive values out of
+this account. The model can copy the entire list with
+`{"$state":"required_evidence"}`, even when the prompt only gives its size.
+
+### Which assessment can finish?
+
+The model must name the task claim in `eal_execute`. For staged work it must
+pass the current `collection_id` to `eal_reason`. An operator can supply an
+initial collection ID. Each dispatched acquisition supersedes it, including
+an attempt that fails. The preceding assessment ID can remain available to
+explain history. Reading that explanation cannot change the active collection
+or qualify the old assessment for completion. A historical review stays in
+the call trace. Only a review of the current assessment can populate
+`run.review_summary`.
+
+A model can call `eal_review_discovery` explicitly. If it proposes `finish`
+with a complete, current assessment awaiting review, the host spends that
+step on the read-only review when the tool is available. It uses the operator's
+claim and checks. The trace keeps the original proposal, records the request
+in `attempts[].host_action` and marks the call with `initiated_by: "host"`.
+The model receives the result and must decide again. A review on the final
+step leaves the run at `step_limit`. If the host refuses a subsequent
+`finish`, the model receives feedback while steps remain. Two consecutive
+refusals of `finish` end a discovery run with `stalled`. The host counts
+a dispatched automatic review as a review step. If admission prevents
+that dispatch, the request to finish counts as a refusal. A different
+proposal breaks the sequence.
+
+The host accepts `finish` only after reviewing an assessment made in this run.
+It checks the full server responses for matching collection, assessment, source
+including imports, context, methods, assessment time, claim, claim status and
+required evidence. Computation must be complete, coverage must be
+`covered` and every gap list must be empty. A later acquisition or assessment
+reopens the investigation. On success, `run.accepted_review` identifies the
+review the host accepted. A subsequent lookup can occupy `run.last_result`.
+
+### Restore access
+
+Set `allow_discovery_retry` to true only when all collectors involved can
+safely run again. The host then permits one model-requested repeat of the
+latest acquisition after the server retains a missing-file or permission
+error. Every failed external observation must have one of these two errors.
+The model should wait for evidence that access has improved before proposing
+the repeat. The task step limit still applies. An uncertain transport outcome
+ends the run.
+
+This limit concerns repeated requests. Reordering object keys or selected
+evidence IDs leaves a request equivalent. Different tools or selections can
+invoke the same collector. Restrict `allowed_tools` as above when this matters.
+Start a new task if a further attempt needs fresh operator approval.
+
+### Resume an unfinished investigation
+
+When a discovery run ends without `finished`, the host constructs
+`run.handoff` from the task and the retained trace. This costs no model
+step or tool call. Read the following fields together.
+
+| Field in `run.handoff` | How to use it |
+| --- | --- |
+| `operator_request`, `required_evidence` | Check the original question and the minimum observations the operator required, even if the first model call failed. |
+| `question`, `claim`, `stop`, `blocker` | Identify the investigation and why it ended. A step limit can interrupt even a covered review before the model requests completion. |
+| `attempted`, `checks` | Follow the tool replies in `run.calls`. Check rejected proposals and uncertain requests in `run.attempts`. |
+| `collection_id`, `collection_origin`, `assessment` | Distinguish a collection supplied at the start (`supplied`) from one obtained during the run (`run`). Check which assessment still applies. |
+| `records`, `acquisition_failures` | Inspect the latest applicable collection returned in this run. A successful call can contain a failed observation. Empty lists alone cannot establish success. |
+| `findings` | Inspect the gaps, dependencies and claim statuses from the matching current review. A null value means no such review is available. |
+| `next_steps` | Decide which suggested checks are relevant and authorised. After an uncertain dispatch, establish what ran and what changed before considering a repeat. |
+| `model_report` | Check the model's account independently. This field is null unless the model supplied an explicit stop. |
+
+If `request_omitted` is true, read the original task for the full request.
+Check `required_evidence_omitted`, `records_omitted`,
+`acquisition_failures_omitted` and
+`findings.omitted` for counts. Where present, `collection_call` and
+`review_call` index the full replies in `run.calls`, counting from zero.
+If you previously read the model's proposal directly from `run.handoff`,
+read `run.handoff.model_report` for that proposal. For example, the model
+can return the following stop.
+
+```json
+{
+  "stop": "unavailable",
+  "question": "Which conversion supplied the delay for T17?",
+  "attempted": "Executed the repair case. The review found no usable decision trace.",
+  "blocker": "Obtain the T17 decision trace and check the selected source, decoder unit and scale."
+}
+```
+
+Use the same fields for `failed`. The host requires non-empty descriptions.
+The model sees a short summary of the review. The host derives the handover
+from the full matching reply even if the model never proposes a stop.
+
+In the missing-file example, inspect the result after execution and review.
+
+```sh
+jq '.run.handoff | {acquisition_failures, next_steps,
+     claims: .findings.claims, trace: .findings.evidence.override,
+     path: .findings.evidence.wire_path, rival: .findings.objections.bypass}' "$run/run.json"
+```
+
+The collector `decision_trace` could not read `override`. The calculation
+`wire_path` depends on that same observation. The replay still supports
+`diagnosis` as a candidate. The missing selection leaves the configured
+delay possible, so `attribution` and `repair` lack support. Restore the
+fixture with `mv "$run/withheld" "$run/override.json"` and repeat the host
+command in the same workspace with `--output "$run/recovered.json"`.
+Check the new collection ID, review and claim status.
+
+For staged work, an applicable retained collection can instead supply
+`state.collection_id` in a new task in the same workspace. Allow
+`eal_reason` and `eal_review_discovery`. Check observation age and scope
+before reuse. A new review must refer to the new run's assessment.
+
+If the CLI can read a discovery task and write a fresh output file, it also
+records a handover for `setup_error` and `policy_error`. Inspect the outer `error`.
+A policy failure can leave a dispatch count without a complete call trace.
+The CLI refuses to overwrite an earlier file. An unreadable task or a failed
+output write can prevent a report.
+
+A finished investigation can yield a contested or unsupported claim. Inspect
+the actual review response before reporting the result. The [example host
+check](../examples/executable/root-cause/#let-the-host-check-the-proposed-conclusion)
+also tests support and the direction of the decisive observations. An omission
+from both the source and the operator list still needs [independent investigation](root-cause-discovery.md).
+A new or amended argument needs a new task with the revised inputs.
+
+To exercise early finish, historical retrieval after a contradictory
+measurement and recovery after restoring access, run the scripted tests
+against an installed server. They require no model weights.
+
+```sh
+EAL_MODEL_NATIVE="$PWD/target/debug/eal-mcp" \
+  cargo test --workspace --locked --test native_discovery -- --ignored
+```
 
 ## Select an observational catalogue scope
 
@@ -183,9 +365,9 @@ successful calls return identifiers.
 Native reasoning also permits an omitted collection ID. Baseline mode preserves
 that native operation, including no-collection reasoning. Choose baseline mode
 for such tasks. Evidence guidance intentionally narrows the operator's admitted
-operations. It uses host state and discovered schemas, preserves submitted
-arguments and performs no automatic argument filling. The model still selects
-an offered tool from the request.
+operations. It uses host state and discovered schemas and preserves submitted
+arguments. When discovery review is also enabled, the host can initiate the
+read-only review described above within the same catalogue restrictions.
 
 The host uses the baseline tool-use prompt and the pinned repetition penalty.
 System-prefix caching is enabled by default. `--no-prefix-cache` provides the

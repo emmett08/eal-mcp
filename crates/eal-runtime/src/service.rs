@@ -1,6 +1,7 @@
 //! Shared, host-configured operations for durable collection and assessment.
 mod execution;
 mod preparation;
+mod review;
 use crate::{
     acquisition::ToolRegistry, collection::EvidenceRuntime, identity::CollectionIdentityValidator,
     lease::WorkspaceAcquisition, methods::MethodExecutor, process::Supervisor,
@@ -140,20 +141,25 @@ impl ReasoningService {
                 "Stored assessment method registry differs from the current packet contract".into(),
             );
         }
-        let collection = match assessment.get("collection_id").and_then(Value::as_str) {
-            Some(id) => {
-                let mut collection = self.store.get(id, Some("collection"))?;
-                collection["collection_id"] = json!(id);
-                Some(collection)
-            }
-            None => None,
-        };
+        let collection = self.assessed_collection(&assessment)?;
         let claims = claim.map(|claim| vec![claim.to_owned()]);
         crate::packets::AssessmentPacketBuilder::new(limits, Some(self.methods.clone()))?.build(
             &assessment,
             claims.as_deref(),
             collection.as_ref(),
         )
+    }
+
+    fn assessed_collection(&self, assessment: &Value) -> Result<Option<Value>, String> {
+        match &assessment["collection_id"] {
+            Value::String(id) => {
+                let mut collection = self.store.get(id, Some("collection"))?;
+                collection["collection_id"] = json!(id);
+                Ok(Some(collection))
+            }
+            Value::Null => Ok(None),
+            _ => Err("Invalid assessed collection ID".into()),
+        }
     }
 
     /// Bounded source-only imports remain inside the selected workspace.
