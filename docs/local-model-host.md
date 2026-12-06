@@ -7,10 +7,11 @@ inference, tokenisation and MCP execution without a Python runtime or Python
 adapter code.
 The host checks each proposal against the discovered schema and authoritative
 source, context, assessment time and returned identifiers before dispatch.
-Those identity checks apply to arguments present in the proposal. An omitted
+In ordinary tasks those checks apply to arguments present in the proposal. An omitted
 optional argument retains the native default, including the native assessment
 time when `now` is omitted. Requests that require an explicit time therefore
-need inspection of the retained arguments and native result.
+need inspection of the retained arguments and native result. The optional
+discovery check below also enforces the requested assessment time.
 
 An MCP client connects to tools. The process running the language model loads
 its adapter weights. Connecting an existing client to `eal-mcp` therefore leaves
@@ -184,27 +185,79 @@ jq -n --rawfile source examples/executable/root-cause/case.eal '
 {
   schema: "eal.tool-use-task/1",
   id: "review-retry-repair",
-  request: "Execute the repair claim at the supplied time. Review the resulting assessment against the supplied checks. Stop unavailable if any decisive check remains inaccessible.",
+  request: "Execute repair at the supplied time and review its evidence. Producer p4 specifies milliseconds in schema/retry.json. Replay alone cannot distinguish a seconds decoder from extra scaling or a configured override. The T17 decision trace must establish the conversion and selected path. Check the patch replay and configured control. Identify unresolved alternatives and report what to obtain next if blocked.",
   requires_discovery_review: true,
+  allow_discovery_retry: false,
   state: {
     source: $source, context: {}, claim: "repair", now: "2026-11-15T09:01:00Z",
-    required_evidence: ["deployment","specification","replay","override","wire_path","patch_replay","regression"]
+    required_evidence: ["deployment","specification","replay","override","patch_replay","regression"]
   },
   allowed_tools: ["eal_execute","eal_review_discovery"]
 }' > .local-model/review-task.json
 ```
 
-The operator supplies source, context, claim and a non-empty minimum evidence
-list. For a historical assessment supply `state.now`. Otherwise the server uses
+The operator chooses the minimum external observations independently of the
+argument. Include the evidence IDs for the actual inputs. Here the EAL
+calculation `wire_path` reads the external trace `override`. The review checks
+the calculation through the argument and requires provenance for `override`.
+Supply `state.now` for a historical assessment. Otherwise the server uses
 the current time. Keep imports and tool configuration under operator control.
-The model can copy the list with `{"$state":"required_evidence"}`.
 
-The host rejects `finish` until the operator server has reviewed the latest
-assessment made during this run, computation is complete and the evidence is
-covered. A new collection or assessment reopens the check. The compact history
-shows coverage and lists gaps when space allows. The host checks the full
-response even when the summary omits details. A blocked agent can still stop
-as unavailable or failed. The normal step and transport limits still apply.
+The model sees references to source and context. Put a short, approved account
+of the inference in `request`, including the upstream revision, plausible rivals
+and the observation that distinguishes them. Keep sensitive values out of
+this account. The model can copy the entire list with
+`{"$state":"required_evidence"}`, even when the prompt only gives its size.
+
+### Which assessment can finish?
+
+The model must name the task claim in `eal_execute`. For staged work it must
+pass the current `collection_id` to `eal_reason`. An operator can supply an
+initial collection ID. Each dispatched acquisition supersedes it, including
+an attempt that fails. The preceding assessment ID can remain available to
+explain history. Reading that explanation cannot change the active collection
+or qualify the old assessment for completion.
+
+The host accepts `finish` only after reviewing an assessment made in this run.
+It checks the full server responses for matching collection, assessment, source
+including imports, context, methods, assessment time, claim, claim status and
+required evidence. Computation must be complete, coverage must be
+`covered` and every gap list must be empty. A later acquisition or assessment
+reopens the investigation. On success, `run.accepted_review` identifies the
+review the host accepted. A subsequent lookup can occupy `run.last_result`.
+
+### Restore access or hand the investigation back
+
+Set `allow_discovery_retry` to true only when all collectors involved can
+safely run again. The host then permits one model-requested repeat of the
+latest acquisition after the server retains a missing-file or permission
+error. Every failed external observation must have one of these two errors.
+The model should wait for evidence that access has improved before proposing
+the repeat. The task step limit still applies. An uncertain transport outcome
+ends the run.
+
+This limit concerns repeated requests. Reordering object keys or selected
+evidence IDs leaves a request equivalent. Different tools or selections can
+invoke the same collector. Restrict `allowed_tools` as above when this matters.
+Start a new task if a further attempt needs fresh operator approval.
+
+A discovery stop records a handover in `run.handoff`. For example, an agent
+that lacks the trace can return
+
+```json
+{
+  "stop": "unavailable",
+  "question": "Which conversion supplied the delay for T17?",
+  "attempted": "Executed the repair case and reviewed the missing trace.",
+  "blocker": "Restore access to the T17 decision trace and check the decoder unit and scale."
+}
+```
+
+Use the same fields for `failed`. Check the account against `run.calls`.
+The host requires non-empty descriptions but cannot establish their truth.
+Step exhaustion and transport errors have distinct stop reasons. The model
+sees bounded summaries of gaps and affected inferences. Inspect the full
+review in `run.calls[].response.structuredContent` for omitted details.
 
 A finished investigation can yield a contested or unsupported claim. Inspect
 the actual review response before reporting the result. The [example host
@@ -213,8 +266,9 @@ also tests support and the direction of the decisive observations. An omission
 from both the source and the operator list still needs [independent investigation](root-cause-discovery.md).
 A new or amended argument needs a new task with the revised inputs.
 
-To exercise early finish, successful review and a missing required check
-against an installed server without model weights, run the scripted test.
+To exercise early finish, historical retrieval after a contradictory
+measurement and recovery after restoring access, run the scripted tests
+against an installed server. They require no model weights.
 
 ```sh
 EAL_MODEL_NATIVE="$PWD/target/debug/eal-mcp" \

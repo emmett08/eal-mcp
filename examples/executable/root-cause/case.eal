@@ -33,18 +33,26 @@ context environment incident, max_age 3600, kind observation {
     require scheduled_ms == 1500000
   }
   assumption matching_builds {
-    statement "The upstream schema for p4 and the replay of c7 apply to the builds in trace T17."
+    statement "T17 used producer p4 and client c7, the builds identified in the schema lookup and paired trial."
     validate deployment
   }
   evidence specification {
     tool upstream_schema
     input {"repository":"producer","revision":"p4","path":"schema/retry.json","field":"retry_delay"}
+    require repository == "producer"
+    require revision == "p4"
+    require path == "schema/retry.json"
+    require field == "retry_delay"
     require unit == "ms"
   }
   evidence replay {
     tool paired_trial
     input {"client":"c7","retry_delay":1500,"path":"wire"}
     require changed_only == "decoder_unit"
+    require original_source == "wire"
+    require corrected_source == "wire"
+    require decoder_input == 1500
+    require applied_scale == 1
     require original_unit == "s"
     require original_ms == 1500000
     require corrected_unit == "ms"
@@ -52,7 +60,7 @@ context environment incident, max_age 3600, kind observation {
   }
   reasoning reproduce_delay {
     method "structured/1"
-    rationale "The wire decoder reproduces the scheduled delay. Changing only its unit restores the duration specified by the producer. This explains T17 if the scheduler used that decoder's output."
+    rationale "The wire decoder reproduces the scheduled delay. Changing only its unit restores the duration specified by the producer. For T17, check which unit and multiplier the decoder used and whether the scheduler selected its output."
     backing [specification]
   }
   claim diagnosis {
@@ -84,11 +92,14 @@ context environment incident, max_age 3600, kind observation {
     derive decision
     require used_override == false
     require selected_source == "wire"
+    require decoder_input == 1500
+    require decoder_unit == "s"
+    require applied_scale == 1
     require decoded_ms == 1500000
   }
   reasoning trace_selection {
     method "structured/1"
-    rationale "The scheduler selected the decoded value in T17. Its value matches the incident delay and the paired trial isolates the unit conversion."
+    rationale "If the trace shows the decoder reading 1,500 as seconds, applying no further scaling and supplying the scheduled duration, it links the reproduced mechanism to T17. The paired trial isolates the effect of changing the unit."
   }
   claim attribution {
     statement "The client interpreted milliseconds as seconds, causing the scheduler to set a delay of 1,500,000 ms for T17."
@@ -98,11 +109,17 @@ context environment incident, max_age 3600, kind observation {
   evidence patch_replay {
     tool patch_trial
     input {"client":"c8","trace":"T17","path":"wire","retry_delay":1500}
+    require selected_source == "wire"
+    require decoder_input == 1500
+    require decoder_unit == "ms"
+    require applied_scale == 1
     require scheduled_ms == 1500
   }
   evidence regression {
     tool control_trial
     input {"baseline":"c7","candidate":"c8","path":"configured","configured_ms":3000}
+    require baseline_source == "configured"
+    require candidate_source == "configured"
     require baseline_ms == 3000
     require candidate_ms == 3000
   }

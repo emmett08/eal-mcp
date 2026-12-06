@@ -534,6 +534,10 @@ pub(super) fn assess_resolved_evidence_record(
         false
     };
     let mut result = json!({"status":if available{"available"}else{"unavailable"},"reasons":reasons,"availability_issues":issues,"tool":tool_name,"tool_version":tool_version,"tool_binding_digest":binding_digest,"run_id":record.get("run_id").unwrap_or(&Value::Null)});
+    // Preserve the admitted judgement independently of the author's predicate.
+    if data_available && evidence.kind == "scoped_review" {
+        result["review_verdict"] = record["value"]["verdict"].clone();
+    }
     if !failures.is_empty() {
         result["predicate_failures"] = json!(failures);
     }

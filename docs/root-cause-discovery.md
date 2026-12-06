@@ -57,7 +57,8 @@ an objection inactive. Together these rules explain how an agent can see
 `supported` and a complete computation before it has tested a rival.
 
 Put indispensable checks on **every route to the stronger claim**. In the
-example, `wire_path` requires positive identification of the selected path.
+example, `wire_path` checks the selected path, input, unit, scale and result.
+A second scaling operation could produce the same delay with the correct unit.
 It reads the observation behind `override`, which can be usable even when its
 predicate evaluates to false. An agent using only the existing grammar can
 already withhold attribution this way. Keep applicability checks separate from
@@ -71,7 +72,9 @@ each source. Revisit the list when a new path appears. Copying the output of
 `eal_plan` into this list would hide anything the author forgot to declare.
 A separate reviewer can challenge the list. Where the review itself matters,
 a [scoped review](executable-programs.md) can supply evidence against a named
-criterion and scope.
+criterion and scope. When attribution depends on a reviewer ruling out a
+rival, require a positive finding that the reviewer rejected that rival.
+An inactive objection alone leaves the reason for its inactivity ambiguous.
 
 ## Give the agent a repeatable investigation
 
@@ -107,7 +110,10 @@ The following instruction can accompany an EAL file and the host's list.
 
 `EAL/discovery-review/1` checks the assessed source including imports and the
 installed method identity. It reads the full stored assessment at `assessed_at`.
-It performs no collection. The report includes the source and context digests.
+It reads the corresponding collection without contacting any tool. Match
+`collection_id`, `assessment_id`, source and context digests, method registry,
+assessment time, claim and required checks to the current investigation.
+Reading an older result must leave the latest collection unchanged.
 An invalid assessment or mismatched revision cannot supply a review. Registered
 clients retain their existing restricted tools. An operator can review the
 stored assessment in the same workspace.
@@ -117,8 +123,25 @@ stored assessment in the same workspace.
 | `undeclared_evidence` | Add the missing declaration or document why the independent requirement changed. |
 | `disconnected_evidence` | The declaration exists outside the claim's dependencies. Check its intended role. A successful unrelated test cannot discharge it. |
 | `unresolved_evidence` | Inspect `availability_issues`. Follow `depends_on` to missing parents, resolve access or scope, refresh stale observations or repair an undecidable predicate. |
+| `missing_provenance` | A required ID in the plan lacks a matching tool observation. Obtain the observation. For a derived test, name the measured inputs in the independent list. |
+| `inconclusive_reviews` | A scoped reviewer could not settle the question. Read the reasons, obtain the missing information and request a new review. This gap remains even when a predicate on the verdict evaluates to true. |
 | `requirements: not_met` | At least one comparable predicate failed and all were decidable. Inspect which one in `eal_explain`. A failed positive requirement and a failed rival prediction have different implications. |
 | `requirements: met` | The declared evidence predicates held. Check that the source, measurement and inference answer the intended question. |
+
+For example, require `override` in the independent list. Its tool supplies the
+incident trace. The argument can separately require the calculation
+`wire_path` to succeed. A constant calculation can satisfy its own predicate
+without inspecting any repository. It cannot discharge a required observation.
+This rule applies to the discovery review. Ordinary EAL calculations retain
+their existing semantics.
+
+The `provenance` entry identifies the matched tool run, version, binding,
+input and returned data by ID or digest. It includes the retained measurement
+time and the original run ID on reuse. A stale measurement can have provenance
+and still leave a gap. Compare the configured tool and request with the
+expected repository, deployed revision and path. Require the returned identity
+where available. A file fixture and a live repository query can both yield a
+receipt. The operator must establish which one the investigation needs.
 
 Inspect each argument's `method_status` as well. For instance, a rival may
 lack support because a typed method could not use its inputs. Check bindings,
@@ -128,13 +151,14 @@ The independent list can only add gaps. The planner always follows all declared
 routes, assumptions, backing, objections, defences and bound inputs for the claim.
 A strict review can therefore request evidence on a route the engineer considers
 irrelevant. Explain and narrow the claim if that route lies outside the question.
-Evidence IDs check membership. An ID alone cannot ensure the predicate is strong
-enough or that every argument relies on it.
+Check each route that could independently support the claim. A required
+observation on one route can be absent from another. Test this by withdrawing
+the observation and checking whether the stronger claim still has support.
 
 ### Decide when to stop
 
 Keep three results separate. `assessment_complete` concerns computation.
-`evidence_coverage: covered` means all three gap lists are empty, including when
+`evidence_coverage: covered` means all five gap lists are empty, including when
 a test contradicts the proposed explanation. `claim_status` describes support
 under the authored argument. None certifies an exhaustive search.
 

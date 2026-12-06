@@ -109,6 +109,7 @@ struct FakeSession {
     tools: Catalogue,
     calls: Vec<(String, Value)>,
     reply: Value,
+    responses: std::collections::BTreeMap<String, Value>,
     fail: bool,
 }
 impl FakeSession {
@@ -117,6 +118,7 @@ impl FakeSession {
             tools: tools(),
             calls: Vec::new(),
             reply: json!({"isError":false,"structuredContent":{"valid":true}}),
+            responses: Default::default(),
             fail: false,
         }
     }
@@ -129,6 +131,8 @@ impl Session for FakeSession {
         self.calls.push((name.into(), args.clone()));
         if self.fail {
             Err(SessionError::Transport("connection lost after send".into()))
+        } else if let Some(reply) = self.responses.get(name) {
+            Ok(reply.clone())
         } else if name == "eal_collect_claim" {
             Ok(json!({"structuredContent":{"collection_id":"native-collection"}}))
         } else if name == "eal_reason" {
@@ -621,22 +625,37 @@ fn discovery_gaps_survive_projection_and_oversized_details_remain_explicit() {
     assert!(bounded.get("unresolved_evidence").is_none());
 }
 
-const ASSESS: &str = r#"{"tool":"eal_reason","arguments":{"source":{"$state":"source"},"context":{"$state":"context"},"now":{"$state":"now"}}}"#;
+const ASSESS: &str = r#"{"tool":"eal_reason","arguments":{"source":{"$state":"source"},"context":{"$state":"context"},"now":{"$state":"now"},"collection_id":{"$state":"collection_id"}}}"#;
 const REVIEW: &str = r#"{"tool":"eal_review_discovery","arguments":{"source":{"$state":"source"},"claim":{"$state":"claim"},"required_evidence":{"$state":"required_evidence"},"assessment_id":{"$state":"assessment_id"}}}"#;
 const FINISH: &str = r#"{"finish":true}"#;
-const UNAVAILABLE: &str = r#"{"stop":"unavailable"}"#;
+const UNAVAILABLE: &str = r#"{"stop":"unavailable","question":"Was the trace recorded?","attempted":"Requested the trace","blocker":"Need permission to read it"}"#;
+const COLLECT: &str = r#"{"tool":"eal_collect_claim","arguments":{"source":{"$state":"source"},"claim":{"$state":"claim"},"context":{"$state":"context"}}}"#;
 
 fn discovery_task() -> (FakeSession, Value) {
     let mut session = FakeSession::new();
     session
         .tools
         .insert("eal_review_discovery".into(), json!({}));
+    session.responses.insert("eal_reason".into(),json!({"structuredContent":{
+        "valid":true,"complete":true,"claims":{"outcome":{"status":"contested"}},
+        "assessment_id":"native-assessment","collection_id":"native-collection",
+        "assessed_at":"2026-01-02T03:04:05Z","source_digest":"source","context_fingerprint":"context","method_registry_fingerprint":"methods"
+    }}));
+    session.responses.insert(
+        "eal_collect_claim".into(),
+        json!({"structuredContent":{
+            "source_digest":"source","context":{"location":"B"},"collection_id":"later"
+        }}),
+    );
     session.reply = json!({"structuredContent":{"schema":"EAL/discovery-review/1",
+        "collection_id":"native-collection","assessed_at":"2026-01-02T03:04:05Z","source_digest":"source","context_fingerprint":"context","method_registry_fingerprint":"methods",
         "claim":"outcome","assessment_id":"native-assessment","assessment_complete":true,
+        "undeclared_evidence":[],"disconnected_evidence":[],"unresolved_evidence":[],"missing_provenance":[],"inconclusive_reviews":[],
         "evidence_coverage":"covered","claim_status":"contested","required_evidence":["trace"]}});
     let mut task = task();
     task["requires_discovery_review"] = json!(true);
     task["state"]["required_evidence"] = json!(["trace"]);
+    task["state"]["collection_id"] = json!("native-collection");
     (session, task)
 }
 
@@ -664,10 +683,21 @@ async fn open_incomplete_or_mismatched_reviews_cannot_finish_even_with_support()
         ("evidence_coverage", json!("open")),
         ("assessment_complete", json!(false)),
         ("assessment_id", json!("other")),
+        ("collection_id", json!("other")),
+        ("source_digest", json!("other")),
+        ("context_fingerprint", json!("other")),
+        ("method_registry_fingerprint", json!("other")),
+        ("assessed_at", json!("2026-01-02T03:04:06Z")),
+        ("required_evidence", json!(["other"])),
+        ("claim_status", json!("unsupported")),
+        ("missing_provenance", Value::Null),
+        ("inconclusive_reviews", json!(["trace"])),
         ("claim", json!("other")),
         ("schema", Value::Null),
     ] {
         let (mut session, task) = discovery_task();
+        session.responses.get_mut("eal_reason").unwrap()["structuredContent"]["claims"]["outcome"]
+            ["status"] = json!("supported");
         session.reply["structuredContent"]["claim_status"] = json!("supported");
         session.reply["structuredContent"][field] = value;
         let mut generator = script(&[ASSESS, REVIEW, FINISH, UNAVAILABLE]);
@@ -682,16 +712,118 @@ async fn open_incomplete_or_mismatched_reviews_cannot_finish_even_with_support()
 #[tokio::test]
 async fn collecting_again_reopens_a_reviewed_investigation() {
     let (mut session, task) = discovery_task();
-    let mut generator = script(&[
-        ASSESS,
-        REVIEW,
-        r#"{"tool":"eal_collect_claim","arguments":{}}"#,
-        FINISH,
-        UNAVAILABLE,
-    ]);
+    let mut generator = script(&[ASSESS, REVIEW, COLLECT, FINISH, UNAVAILABLE]);
     let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
         .await
         .unwrap();
     assert_eq!(result["stop"], "unavailable");
     assert!(result["attempts"][3]["error"].is_string());
+}
+
+#[tokio::test]
+async fn failed_acquisition_cannot_be_undone_by_a_successful_lookup() {
+    let (mut session, task) = discovery_task();
+    session
+        .responses
+        .insert("eal_collect_claim".into(), json!({"isError":true}));
+    session.tools.insert("eal_explain".into(), json!({}));
+    session.responses.insert(
+        "eal_explain".into(),
+        session.responses["eal_reason"].clone(),
+    );
+    let explain =
+        r#"{"tool":"eal_explain","arguments":{"assessment_id":{"$state":"assessment_id"}}}"#;
+    let mut generator = script(&[ASSESS, REVIEW, COLLECT, explain, FINISH, UNAVAILABLE]);
+    let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(result["stop"], "unavailable");
+    assert!(result["state_ids"].get("collection_id").is_none());
+    assert!(result.get("accepted_review").is_none());
+    assert_eq!(session.calls.len(), 4);
+    assert_eq!(result["handoff"]["question"], "Was the trace recorded?");
+}
+
+#[tokio::test]
+async fn discovery_requires_the_task_time_context_and_collection_even_if_native_arguments_are_optional()
+ {
+    let (mut session, task) = discovery_task();
+    let mut proposals = Vec::new();
+    for field in ["now", "context", "collection_id"] {
+        let mut action: Value = serde_json::from_str(ASSESS).unwrap();
+        action["arguments"].as_object_mut().unwrap().remove(field);
+        proposals.push(action.to_string());
+    }
+    proposals.push(UNAVAILABLE.into());
+    let result = run_policy(
+        &mut session,
+        &task,
+        &mut ScriptGenerator::new(proposals),
+        &RunOptions::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(result["stop"], "unavailable");
+    assert!(session.calls.is_empty());
+}
+
+#[tokio::test]
+async fn repeat_permission_is_bounded_and_specific_to_retained_access_failures() {
+    let reordered = r#"{"tool":"eal_collect_claim","arguments":{"claim":{"$state":"claim"},"context":{"$state":"context"},"source":{"$state":"source"}}}"#;
+    for (allowed, error, expected) in [
+        (false, "FileNotFoundError", 1),
+        (true, "FileNotFoundError", 2),
+        (true, "PermissionError", 2),
+        (true, "RuntimeError", 1),
+        (true, "ok", 1),
+    ] {
+        let (mut session, mut task) = discovery_task();
+        task["allow_discovery_retry"] = json!(allowed);
+        let record = if error == "ok" {
+            json!({"tool":"reader","status":"ok"})
+        } else {
+            json!({"tool":"reader","status":"error","error":{"type":error}})
+        };
+        session.responses.get_mut("eal_collect_claim").unwrap()["structuredContent"]["records"] =
+            json!({"trace":record});
+        let mut proposals = script(&[COLLECT, reordered, COLLECT, UNAVAILABLE]);
+        let result = run_policy(&mut session, &task, &mut proposals, &RunOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(result["stop"], "unavailable");
+        assert_eq!(session.calls.len(), expected, "{allowed} {error}");
+    }
+}
+
+#[tokio::test]
+async fn permission_never_replays_uncertain_dispatch() {
+    let (mut session, mut task) = discovery_task();
+    task["allow_discovery_retry"] = json!(true);
+    session.fail = true;
+    let mut proposals = script(&[COLLECT, COLLECT]);
+    let result = run_policy(&mut session, &task, &mut proposals, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(result["stop"], "transport_error");
+    assert_eq!(session.calls.len(), 1);
+    assert!(result["state_ids"].get("collection_id").is_none());
+}
+
+#[tokio::test]
+async fn changing_order_or_omitting_the_claim_cannot_repeat_an_acquisition() {
+    let (mut session, task) = discovery_task();
+    session.tools.insert("eal_collect".into(), json!({}));
+    session.tools.insert("eal_execute".into(), json!({}));
+    let mut proposals = script(&[
+        r#"{"tool":"eal_collect","arguments":{"source":"A","context":{"location":"B"},"evidence_ids":["z","a"]}}"#,
+        r#"{"tool":"eal_collect","arguments":{"source":"A","context":{"location":"B"},"evidence_ids":["a","z"]}}"#,
+        r#"{"tool":"eal_execute","arguments":{"source":"A","context":{"location":"B"},"now":{"$state":"now"}}}"#,
+        UNAVAILABLE,
+    ]);
+    let result = run_policy(&mut session, &task, &mut proposals, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(result["stop"], "unavailable");
+    assert_eq!(session.calls.len(), 1);
+    assert_eq!(session.calls[0].1["evidence_ids"], json!(["z", "a"]));
 }

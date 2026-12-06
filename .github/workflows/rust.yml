@@ -55,6 +55,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Build native companions required by integration tests
         run: cargo build --workspace --bins --locked
+      - name: Exercise discovery against the native server and run the incident regressions
+        run: |
+          EAL_MODEL_NATIVE="$PWD/target/debug/eal-mcp" cargo test --workspace --locked --test native_discovery -- --ignored
+          PATH="$PWD/target/debug:$PATH" sh examples/executable/root-cause/test.sh
       - name: Test the Rust workspace
         run: cargo test --workspace --locked
       - name: Build standalone commands, native companions and coordination worker

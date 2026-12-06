@@ -7,6 +7,7 @@ use std::collections::{BTreeSet, VecDeque};
 mod budget;
 mod graph;
 mod projection;
+pub(crate) use projection::collection_records;
 pub(crate) mod shape;
 use shape::{bounded, digest, identifier, ids, mapping, record_identifier, scalar, state};
 

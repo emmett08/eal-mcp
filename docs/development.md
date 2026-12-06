@@ -17,10 +17,17 @@ Run from the repository root:
 
 ```sh
 cargo build --release --workspace --locked
+cargo build --workspace --bins --locked
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+EAL_MODEL_NATIVE="$PWD/target/debug/eal-mcp" \
+  cargo test --workspace --locked --test native_discovery -- --ignored
+PATH="$PWD/target/debug:$PATH" sh examples/executable/root-cause/test.sh
 ```
+
+The discovery checks use scripted proposals and synthetic observations.
+The shell example needs `jq`. Neither check requires model weights.
 
 Tests exercise native semantics, exact numeric identity, independent finite
 solver definitions, process deadlines, evidence correspondence, durable reuse,

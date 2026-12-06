@@ -227,7 +227,7 @@ pub(super) fn assumption(item: &Map<String, Value>) -> Result<Value, String> {
     Ok(result)
 }
 
-pub(super) fn collection_records<'a>(
+pub(crate) fn collection_records<'a>(
     assessment: &Value,
     collection: Option<&'a Value>,
 ) -> Result<Option<&'a Map<String, Value>>, String> {

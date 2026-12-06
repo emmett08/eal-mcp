@@ -45,7 +45,11 @@ impl ReasoningService {
             }
         }
 
+        let collection = self.assessed_collection(&assessment)?;
+        let records = crate::packets::collection_records(&assessment, collection.as_ref())?;
         let mut evidence = BTreeMap::new();
+        let mut missing_provenance = vec![];
+        let mut inconclusive_reviews = vec![];
         let mut unresolved = vec![];
         for id in &plan.closure.evidence {
             let declaration = &program.evidence[id];
@@ -56,16 +60,43 @@ impl ReasoningService {
             if requirements == Requirements::Unresolved {
                 unresolved.push(id);
             }
+            let record = records.and_then(|r| r.get(id)).filter(|record| {
+                // A blocked dependency may leave a receipt that was never assessed.
+                entry
+                    .get("run_id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|run| !run.is_empty() && record["run_id"] == run)
+            });
+            let provenance = record
+                .filter(|_| declaration.tool.is_some())
+                .and_then(observation_identity);
+            if required.contains(id) && provenance.is_none() {
+                missing_provenance.push(id);
+            }
+            let verdict = if declaration.kind == "scoped_review" {
+                admitted_verdict(entry, record)?
+            } else {
+                None
+            };
+            if verdict == Some("inconclusive") {
+                inconclusive_reviews.push(id);
+            }
             let parents: BTreeSet<_> = declaration.bindings.iter().map(|b| &b.evidence).collect();
             evidence.insert(id, json!({
                 "requirements":requirements, "availability_issues":entry.get("availability_issues"),
-                "depends_on":parents, "tool":declaration.tool
+                "depends_on":parents, "tool":declaration.tool,
+                "provenance":provenance, "review_verdict":verdict
             }));
         }
 
-        let covered = undeclared.is_empty() && disconnected.is_empty() && unresolved.is_empty();
+        let covered = undeclared.is_empty()
+            && disconnected.is_empty()
+            && unresolved.is_empty()
+            && missing_provenance.is_empty()
+            && inconclusive_reviews.is_empty();
         let mut report = json!({
             "schema":"EAL/discovery-review/1",
+            "collection_id":assessment["collection_id"],
             "assessment_id":assessment_id, "assessed_at":assessment["assessed_at"],
             "source_digest":program.source_digest, "context_fingerprint":assessment["context_fingerprint"],
             "method_registry_fingerprint":assessment["method_registry_fingerprint"],
@@ -74,6 +105,7 @@ impl ReasoningService {
             "evidence_coverage":if covered { "covered" } else { "open" },
             "required_evidence":required, "undeclared_evidence":undeclared,
             "disconnected_evidence":disconnected, "unresolved_evidence":unresolved,
+            "missing_provenance":missing_provenance, "inconclusive_reviews":inconclusive_reviews,
             "evidence":evidence,
             "scope":"Declared predicates at assessment time. Check omitted causes, source applicability and the inference separately."
         });
@@ -82,6 +114,56 @@ impl ReasoningService {
         eal_core::canonical::canonical_json_bytes(&report, &self.limits)?;
         Ok(report)
     }
+}
+
+/// A successful acquisition can still be stale or fail a predicate. The report
+/// shows those issues separately and never copies the collector's payload.
+fn observation_identity(record: &Value) -> Option<Value> {
+    if record["status"] != "ok" {
+        return None;
+    }
+    let mut identity = json!({"origin_run_id":record["origin_run_id"]});
+    for key in [
+        "run_id",
+        "tool_version",
+        "tool_binding_digest",
+        "input_digest",
+        "data_digest",
+        "collected_at",
+    ] {
+        identity[key] = json!(record[key].as_str().filter(|v| !v.is_empty())?);
+    }
+    Some(identity)
+}
+
+fn admitted_verdict<'a>(
+    entry: &serde_json::Map<String, Value>,
+    record: Option<&'a Value>,
+) -> Result<Option<&'a str>, String> {
+    // Older assessments predate review_verdict. Admission precedes predicate
+    // evaluation, so even an unreadable predicate can have an admitted verdict.
+    let stored = entry.get("review_verdict").and_then(Value::as_str);
+    let admitted = entry
+        .get("availability_issues")
+        .and_then(Value::as_array)
+        .is_some_and(|issues| {
+            issues
+                .iter()
+                .all(|issue| issue == "predicate_not_met" || issue == "predicate_unresolved")
+        });
+    if !admitted {
+        if stored.is_some() || Requirements::classify(entry, false) != Requirements::Unresolved {
+            return Err("Cannot establish admission of the stored scoped review".into());
+        }
+        return Ok(None);
+    }
+    let verdict = record.and_then(|r| r["value"]["verdict"].as_str());
+    if !matches!(verdict, Some("supported" | "rejected" | "inconclusive"))
+        || (stored.is_some() && stored != verdict)
+    {
+        return Err("Scoped review verdict missing or inconsistent with its observation".into());
+    }
+    Ok(verdict)
 }
 
 /// Keep the links an investigator needs to trace a gap back to a premise,
@@ -129,5 +211,31 @@ fn include_routes(
             "status":assessment["objections"][id]["status"], "target_kind":o.target_kind,
             "target":o.target, "evidence":o.evidence, "premises":o.premises
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn historical_assessments_recover_only_admitted_judgements() {
+        let observation = json!({"value":{"verdict":"inconclusive"}});
+        for issue in ["predicate_not_met", "predicate_unresolved"] {
+            let legacy = json!({"status":"unavailable","availability_issues":[issue]});
+            let entry = legacy.as_object().unwrap();
+            assert_eq!(
+                admitted_verdict(entry, Some(&observation)).unwrap(),
+                Some("inconclusive")
+            );
+            assert!(admitted_verdict(entry, None).is_err());
+        }
+        let stale = json!({"status":"unavailable","availability_issues":["stale_observation"]});
+        assert_eq!(
+            admitted_verdict(stale.as_object().unwrap(), Some(&observation)).unwrap(),
+            None
+        );
+        let current = json!({"availability_issues":[], "review_verdict":"rejected"});
+        assert!(admitted_verdict(current.as_object().unwrap(), Some(&observation)).is_err());
     }
 }

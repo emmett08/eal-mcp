@@ -13,6 +13,10 @@
     "context": {}
   },
   "value": {
-    "scheduled_ms": 1500
+    "scheduled_ms": 1500,
+    "decoder_input": 1500,
+    "decoder_unit": "ms",
+    "applied_scale": 1,
+    "selected_source": "wire"
   }
 }

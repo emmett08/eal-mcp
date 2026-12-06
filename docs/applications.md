@@ -110,10 +110,11 @@ graphs.
 For [root cause analysis](root-cause-discovery.md), call `eal_review_discovery`
 (text host operation `review_discovery`). Supply the assessed `source`, the
 `claim`, the stored `assessment_id` and a non-empty `required_evidence` list.
-Choose these evidence IDs independently of the proposed explanation. For
-example, include a deployed revision check and a replay that distinguishes two
-possible causes. The review checks for those IDs and examines all evidence on
-the claim's support and objection paths. It reads the historical assessment
+Choose tool observations independently of the proposed explanation.
+For a calculation, list its observed inputs. An investigation might require a
+deployed revision check and a replay that distinguishes two possible causes.
+The review matches retained observations to those IDs, flags inconclusive scoped
+reviews and examines all evidence on the claim's support and objection paths. It reads the historical assessment
 without running collectors. Reassess after collecting new observations. An
 omission from both the source and the list still needs independent review.
 

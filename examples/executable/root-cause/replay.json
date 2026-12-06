@@ -16,6 +16,10 @@
     "original_unit": "s",
     "original_ms": 1500000,
     "corrected_unit": "ms",
-    "corrected_ms": 1500
+    "corrected_ms": 1500,
+    "original_source": "wire",
+    "corrected_source": "wire",
+    "decoder_input": 1500,
+    "applied_scale": 1
   }
 }

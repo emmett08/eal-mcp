@@ -13,6 +13,9 @@
   "value": {
     "used_override": false,
     "selected_source": "wire",
-    "decoded_ms": 1500000
+    "decoded_ms": 1500000,
+    "decoder_input": 1500,
+    "decoder_unit": "s",
+    "applied_scale": 1
   }
 }
