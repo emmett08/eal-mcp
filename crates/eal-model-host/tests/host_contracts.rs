@@ -663,18 +663,111 @@ fn discovery_task() -> (FakeSession, Value) {
 async fn guarded_finish_requires_review_but_allows_a_completed_adverse_finding() {
     let (mut session, task) = discovery_task();
     let weakened = REVIEW.replace(r#"{"$state":"required_evidence"}"#, r#"["other"]"#);
-    let mut generator = script(&[ASSESS, FINISH, &weakened, REVIEW, FINISH]);
+    let mut generator = script(&[ASSESS, &weakened, REVIEW, FINISH]);
     let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
         .await
         .unwrap();
     assert!(result["attempts"][1]["error"].is_string());
-    assert!(result["attempts"][2]["error"].is_string());
+    assert!(result["attempts"][2].get("host_action").is_none());
     assert_eq!(session.calls.len(), 2);
     assert_eq!(result["stop"], "finished");
     assert_eq!(
         result["last_result"]["structuredContent"]["claim_status"],
         "contested"
     );
+}
+
+#[tokio::test]
+async fn early_finish_invokes_one_task_bound_review_then_shows_the_result() {
+    for covered in [true, false] {
+        let (mut session, task) = discovery_task();
+        if !covered {
+            session.reply["structuredContent"]["evidence_coverage"] = json!("open");
+            session.reply["structuredContent"]["unresolved_evidence"] = json!(["trace"]);
+        }
+        let mut generator =
+            RecordingGenerator::new(&[ASSESS, FINISH, FINISH, FINISH, FINISH, UNAVAILABLE]);
+        let run = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(session.calls.len(), 2);
+        assert_eq!(session.calls[1].0, "eal_review_discovery");
+        assert_eq!(
+            session.calls[1].1,
+            json!({
+                "source":"A","claim":"outcome","assessment_id":"native-assessment","required_evidence":["trace"]
+            })
+        );
+        assert_eq!(run["attempts"][1]["action"], json!({"finish":true}));
+        assert_eq!(
+            run["attempts"][1]["host_action"]["tool"],
+            "eal_review_discovery"
+        );
+        assert_eq!(run["calls"][1]["initiated_by"], "host");
+        let next_prompt = generator.messages[2][1]["content"].as_str().unwrap();
+        assert!(next_prompt.contains(&format!(r#""finish_permitted":{covered}"#)));
+        if covered {
+            assert!(next_prompt.contains(r#""evidence_coverage":"covered""#));
+            assert_eq!(run["stop"], "finished");
+            assert_eq!(run["attempts"].as_array().unwrap().len(), 3);
+            assert_eq!(run["accepted_review"]["claim_status"], "contested");
+        } else {
+            for messages in &generator.messages[2..] {
+                let prompt = messages[1]["content"].as_str().unwrap();
+                assert!(prompt.contains(r#""unresolved_evidence":["trace"]"#));
+            }
+            assert_eq!(run["stop"], "unavailable");
+            assert!(run.get("accepted_review").is_none());
+            assert!(run["attempts"][2].get("host_action").is_none());
+            assert!(run["attempts"][3].get("host_action").is_none());
+        }
+    }
+}
+
+#[tokio::test]
+async fn host_review_on_the_final_step_cannot_supply_a_second_finish() {
+    let (mut session, task) = discovery_task();
+    let mut generator = script(&[ASSESS, FINISH, FINISH]);
+    let run = run_policy(
+        &mut session,
+        &task,
+        &mut generator,
+        &RunOptions {
+            max_steps: 2,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(session.calls.len(), 2);
+    assert_eq!(run["calls"][1]["initiated_by"], "host");
+    assert_eq!(run["stop"], "step_limit");
+    assert!(run.get("accepted_review").is_none());
+}
+
+#[tokio::test]
+async fn early_finish_cannot_override_the_operator_tool_allowlist() {
+    let (mut session, mut task) = discovery_task();
+    task["allowed_tools"] = json!(["eal_reason"]);
+    let mut generator = script(&[ASSESS, FINISH, UNAVAILABLE]);
+    let run = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(session.calls.len(), 1);
+    assert!(run["attempts"][1].get("host_action").is_none());
+    assert_eq!(run["stop"], "unavailable");
+}
+
+#[tokio::test]
+async fn early_finish_cannot_trigger_review_of_a_superseded_assessment() {
+    let (mut session, task) = discovery_task();
+    let mut generator = script(&[ASSESS, COLLECT, FINISH, UNAVAILABLE]);
+    let run = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(session.calls.len(), 2);
+    assert!(run["attempts"][2].get("host_action").is_none());
+    assert_eq!(run["stop"], "unavailable");
 }
 
 #[tokio::test]

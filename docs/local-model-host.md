@@ -177,10 +177,11 @@ Uncertain transport outcomes are retained without automatic replay.
 
 For an investigation, set `requires_discovery_review` on the task. This option
 defaults to false. The following task uses the [retry example](../examples/executable/root-cause/).
-Run it with the same model and executable options as above, a separate workspace
-and output, and `--registry "$PWD/examples/executable/root-cause/tools.toml"`.
+Use the verified model bundle described above. Run these commands from the
+repository root after building the release binaries.
 
 ```sh
+mkdir -p .local-model
 jq -n --rawfile source examples/executable/root-cause/case.eal '
 {
   schema: "eal.tool-use-task/1",
@@ -194,7 +195,22 @@ jq -n --rawfile source examples/executable/root-cause/case.eal '
   },
   allowed_tools: ["eal_execute","eal_review_discovery"]
 }' > .local-model/review-task.json
+
+run=$(mktemp -d "$PWD/.local-model/discovery.XXXXXXXX")
+cp examples/executable/root-cause/*.json examples/executable/root-cause/tools.toml "$run/"
+target/release/eal-model-host run \
+  --base "$EAL_MODEL_BASE" --adapter "$EAL_MODEL_ADAPTER" \
+  --task .local-model/review-task.json \
+  --native-executable "$PWD/target/release/eal-mcp" \
+  --workspace "$run" --registry "$run/tools.toml" --output "$run/run.json"
+jq '.run | {stop, accepted_review, review_summary, handoff,
+             calls: [.calls[] | {tool, initiated_by}]}' "$run/run.json"
 ```
+
+To test the missing observation, repeat the commands from `run=$(mktemp …)`
+in a fresh directory and move `"$run/override.json"` aside after copying
+the fixtures. Check that the host withholds completion. A model may exhaust
+its steps instead of explaining the obstruction.
 
 The operator chooses the minimum external observations independently of the
 argument. Include the evidence IDs for the actual inputs. Here the EAL
@@ -217,6 +233,15 @@ initial collection ID. Each dispatched acquisition supersedes it, including
 an attempt that fails. The preceding assessment ID can remain available to
 explain history. Reading that explanation cannot change the active collection
 or qualify the old assessment for completion.
+
+A model can call `eal_review_discovery` explicitly. If it proposes `finish`
+with a complete, current assessment awaiting review, the host spends that
+step on the read-only review when the tool is available. It uses the operator's
+claim and checks. The trace keeps the original proposal, records the request
+in `attempts[].host_action` and marks the call with `initiated_by: "host"`.
+The model receives the result and must decide again. A review on the final
+step leaves the run at `step_limit`. Repeating `finish` with open gaps
+keeps those gaps visible without dispatching another review.
 
 The host accepts `finish` only after reviewing an assessment made in this run.
 It checks the full server responses for matching collection, assessment, source
@@ -256,7 +281,9 @@ that lacks the trace can return
 Use the same fields for `failed`. Check the account against `run.calls`.
 The host requires non-empty descriptions but cannot establish their truth.
 Step exhaustion and transport errors have distinct stop reasons. The model
-sees bounded summaries of gaps and affected inferences. Inspect the full
+sees bounded summaries of gaps and affected inferences. When the current
+assessment has a review, `run.review_summary` retains the latest summary
+even if the model exhausts its steps without a handover. Inspect the full
 review in `run.calls[].response.structuredContent` for omitted details.
 
 A finished investigation can yield a contested or unsupported claim. Inspect
@@ -286,9 +313,9 @@ successful calls return identifiers.
 Native reasoning also permits an omitted collection ID. Baseline mode preserves
 that native operation, including no-collection reasoning. Choose baseline mode
 for such tasks. Evidence guidance intentionally narrows the operator's admitted
-operations. It uses host state and discovered schemas, preserves submitted
-arguments and performs no automatic argument filling. The model still selects
-an offered tool from the request.
+operations. It uses host state and discovered schemas and preserves submitted
+arguments. When discovery review is also enabled, the host can initiate the
+read-only review described above within the same catalogue restrictions.
 
 The host uses the baseline tool-use prompt and the pinned repetition penalty.
 System-prefix caching is enabled by default. `--no-prefix-cache` provides the

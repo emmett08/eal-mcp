@@ -61,14 +61,24 @@ async fn operator_server_and_scripted_finish() -> anyhow::Result<()> {
         let proposals = [
             execute(),
             json!({"finish":true}),
-            review(),
+            json!({"finish":true}),
             json!({"finish":true}),
             json!({"stop":"unavailable","question":"Where is the missing observation?","attempted":"Executed the repair case and reviewed its checks","blocker":"The source omits an operator requirement"}),
         ];
         let mut generator = ScriptGenerator::new(proposals.iter().map(ToString::to_string));
         let report =
             run_policy(&mut session, &task, &mut generator, &RunOptions::default()).await?;
-        assert!(report["attempts"][1]["error"].is_string());
+        assert_eq!(report["attempts"][1]["action"], json!({"finish":true}));
+        assert_eq!(
+            report["attempts"][1]["host_action"]["tool"],
+            "eal_review_discovery"
+        );
+        assert_eq!(report["calls"][1]["initiated_by"], "host");
+        assert_eq!(report["calls"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            report["attempts"].as_array().unwrap().len(),
+            if expected == "finished" { 3 } else { 5 }
+        );
         assert_eq!(report["stop"], expected, "{report}");
         assert_eq!(
             report["calls"][1]["response"]["structuredContent"]["claim_status"],
@@ -175,7 +185,7 @@ async fn authorised_repeat_recovers_after_access_returns() -> anyhow::Result<()>
             json!({"finish":true}),
             json!("change"),
             execute(),
-            review(),
+            json!({"finish":true}),
             json!({"finish":true}),
         ]
         .into_iter(),
@@ -183,6 +193,7 @@ async fn authorised_repeat_recovers_after_access_returns() -> anyhow::Result<()>
     let report = run_policy(&mut session, &task, &mut script, &RunOptions::default()).await?;
     let first = &report["calls"][1]["response"]["structuredContent"];
     let second = &report["calls"][3]["response"]["structuredContent"];
+    assert_eq!(report["calls"][3]["initiated_by"], "host");
     assert_eq!(first["evidence_coverage"], "open");
     assert!(report["attempts"][2]["error"].is_string());
     assert_eq!(second["evidence_coverage"], "covered");

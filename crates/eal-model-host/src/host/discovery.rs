@@ -10,6 +10,7 @@ pub(super) struct Discovery {
     collected_source: Option<Value>,
     assessment: Option<Value>,
     pub accepted: Option<Value>,
+    pub review_feedback: Option<Value>,
     retry_remaining: bool,
     retry_identity: Option<String>,
 }
@@ -95,6 +96,12 @@ impl Discovery {
         None
     }
 
+    // A model trained before the review tool existed may repeatedly propose
+    // finish. Only the host's current assessment can trigger this read.
+    pub fn awaiting_review(&self) -> bool {
+        self.assessment.is_some() && self.review_feedback.is_none()
+    }
+
     pub fn permits_repeat(&self, identity: &str) -> bool {
         self.retry_identity.as_deref() == Some(identity)
     }
@@ -110,6 +117,9 @@ impl Discovery {
         state: &mut HostState,
     ) {
         let result = result.unwrap_or(&Value::Null);
+        if acquires(tool) || tool == "eal_reason" {
+            self.review_feedback = None;
+        }
         if acquires(tool) {
             self.assessment = None;
             self.accepted = None;
