@@ -1,4 +1,4 @@
-//! Bounded JSON records and strict ingestion preserving arbitrary integers and literal keys.
+//! Strict, bounded JSON ingestion preserving arbitrary integers and literal keys.
 use crate::ExecutionLimits;
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -8,12 +8,6 @@ use std::fmt;
 
 /// Native recursive conversions retain a hard ceiling independently of host settings.
 pub const MAX_JSON_DEPTH: usize = 128;
-
-/// Check an outgoing record against canonical byte, depth and node limits
-/// without allocating a second encoded copy.
-pub fn check_record_budget(value: &Value, limits: &ExecutionLimits) -> Result<(), String> {
-    crate::canonical::canonical_json_footprint(value, limits).map(|_| ())
-}
 
 /// Reject duplicate decoded keys, non-finite numbers and resource exhaustion.
 ///

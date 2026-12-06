@@ -2,7 +2,7 @@
 //! No suggestion is evidence, a changed assessment or authority to finish.
 use super::{Program, ReasoningService, Value, json};
 use crate::requirements::Requirements;
-use eal_core::{ExecutionLimits, json::check_record_budget};
+use eal_core::ExecutionLimits;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod diagnostics;
@@ -78,6 +78,11 @@ impl ReasoningService {
         result["unmet_condition_indices"] = json!(unmet);
         fit_report(result, &self.limits)
     }
+}
+
+fn check_record_budget(report: &Value, limits: &ExecutionLimits) -> Result<(), String> {
+    crate::record::bounded_json_bytes(report, limits, "Revision report exceeds the byte budget")
+        .map(drop)
 }
 
 /// Keep the largest whole prefix that fits. Never shorten identities or drop

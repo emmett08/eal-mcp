@@ -14,6 +14,7 @@ pub mod model_context;
 pub mod packets;
 pub mod private_sqlite;
 pub mod process;
+mod record;
 pub mod registered_assessment;
 mod requirements;
 pub mod reuse;
