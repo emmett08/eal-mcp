@@ -606,3 +606,92 @@ fn cli_missing_bundle_fails_closed_and_retains_failure_without_starting_mcp() {
 fn cli_bad_bundle_fails_closed_and_retains_failure_without_starting_mcp() {
     reject_invalid_cli_bundle_before_native_spawn(true);
 }
+
+#[test]
+fn discovery_gaps_survive_projection_and_oversized_details_remain_explicit() {
+    let mut reply = json!({"structuredContent":{"claim":"outcome","claim_status":"supported",
+        "assessment_complete":true,"evidence_coverage":"open","unresolved_evidence":["trace"]}});
+    let compact = policy::summary(&reply, "eal_review_discovery");
+    assert_eq!(compact["unresolved_evidence"], json!(["trace"]));
+    reply["structuredContent"]["unresolved_evidence"] = json!(["a".repeat(3500)]);
+    let bounded = policy::summary(&reply, "eal_review_discovery");
+    assert_eq!(bounded["details_omitted"], true);
+    assert_eq!(bounded["claim_status"], "supported");
+    assert_eq!(bounded["evidence_coverage"], "open");
+    assert!(bounded.get("unresolved_evidence").is_none());
+}
+
+const ASSESS: &str = r#"{"tool":"eal_reason","arguments":{"source":{"$state":"source"},"context":{"$state":"context"},"now":{"$state":"now"}}}"#;
+const REVIEW: &str = r#"{"tool":"eal_review_discovery","arguments":{"source":{"$state":"source"},"claim":{"$state":"claim"},"required_evidence":{"$state":"required_evidence"},"assessment_id":{"$state":"assessment_id"}}}"#;
+const FINISH: &str = r#"{"finish":true}"#;
+const UNAVAILABLE: &str = r#"{"stop":"unavailable"}"#;
+
+fn discovery_task() -> (FakeSession, Value) {
+    let mut session = FakeSession::new();
+    session
+        .tools
+        .insert("eal_review_discovery".into(), json!({}));
+    session.reply = json!({"structuredContent":{"schema":"EAL/discovery-review/1",
+        "claim":"outcome","assessment_id":"native-assessment","assessment_complete":true,
+        "evidence_coverage":"covered","claim_status":"contested","required_evidence":["trace"]}});
+    let mut task = task();
+    task["requires_discovery_review"] = json!(true);
+    task["state"]["required_evidence"] = json!(["trace"]);
+    (session, task)
+}
+
+#[tokio::test]
+async fn guarded_finish_requires_review_but_allows_a_completed_adverse_finding() {
+    let (mut session, task) = discovery_task();
+    let weakened = REVIEW.replace(r#"{"$state":"required_evidence"}"#, r#"["other"]"#);
+    let mut generator = script(&[ASSESS, FINISH, &weakened, REVIEW, FINISH]);
+    let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert!(result["attempts"][1]["error"].is_string());
+    assert!(result["attempts"][2]["error"].is_string());
+    assert_eq!(session.calls.len(), 2);
+    assert_eq!(result["stop"], "finished");
+    assert_eq!(
+        result["last_result"]["structuredContent"]["claim_status"],
+        "contested"
+    );
+}
+
+#[tokio::test]
+async fn open_incomplete_or_mismatched_reviews_cannot_finish_even_with_support() {
+    for (field, value) in [
+        ("evidence_coverage", json!("open")),
+        ("assessment_complete", json!(false)),
+        ("assessment_id", json!("other")),
+        ("claim", json!("other")),
+        ("schema", Value::Null),
+    ] {
+        let (mut session, task) = discovery_task();
+        session.reply["structuredContent"]["claim_status"] = json!("supported");
+        session.reply["structuredContent"][field] = value;
+        let mut generator = script(&[ASSESS, REVIEW, FINISH, UNAVAILABLE]);
+        let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(result["stop"], "unavailable", "{field}: {result}");
+        assert!(result["attempts"][2]["error"].is_string());
+    }
+}
+
+#[tokio::test]
+async fn collecting_again_reopens_a_reviewed_investigation() {
+    let (mut session, task) = discovery_task();
+    let mut generator = script(&[
+        ASSESS,
+        REVIEW,
+        r#"{"tool":"eal_collect_claim","arguments":{}}"#,
+        FINISH,
+        UNAVAILABLE,
+    ]);
+    let result = run_policy(&mut session, &task, &mut generator, &RunOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(result["stop"], "unavailable");
+    assert!(result["attempts"][3]["error"].is_string());
+}

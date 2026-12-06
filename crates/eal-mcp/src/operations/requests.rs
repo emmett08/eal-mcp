@@ -64,6 +64,7 @@ enum FieldKind {
     QueryMode,
     Object,
     Strings,
+    NonEmptyIdentifiers,
     NullableIdentifiers,
     Attacks,
     Limit,
@@ -120,6 +121,7 @@ macro_rules! field_type {
     (QueryMode) => { String };
     (Object) => { Map<String, Value> };
     (Strings) => { Vec<String> };
+    (NonEmptyIdentifiers) => { Vec<String> };
     (NullableIdentifiers) => { Vec<String> };
     (Attacks) => { Vec<[String; 2]> };
     (Limit) => { usize };
@@ -198,13 +200,14 @@ operations! {
     Describe(DescribeRequest) => ("describe", Operator, false, "Discover supported language versions, syntax, method contracts and interpretation limits.") { required {} optional {} },
     Format(FormatRequest) => ("format", Operator, false, "Return canonical checked EAL source; changed source bytes require new collection bindings.") { required {source: Text} optional {} },
     Validate(ValidateRequest) => ("validate", Operator, false, "Parse EAL and check names, types and dependency structure without running tools.") { required {source: Text} optional {} },
-    Plan(PlanRequest) => ("plan", Operator, false, "Plan all evidence for a claim, including alternative supports and objections.") { required {source: Text, claim: Identifier} optional {} },
+    Plan(PlanRequest) => ("plan", Operator, false, "Plan the declared evidence for a claim, including alternative supports and objections. Check the plan against independent sources for omissions.") { required {source: Text, claim: Identifier} optional {} },
     Collect(CollectRequest) => ("collect", Operator, true, "Run the configured collectors for selected evidence; return collection_id.") { required {source: Text, context: Object} optional {evidence_ids: NullableIdentifiers} },
     CollectClaim(CollectClaimRequest) => ("collect_claim", Operator, true, "Collect the complete declared evidence closure for a claim.") { required {source: Text, context: Object, claim: Identifier} optional {} },
     Prepare(PrepareRequest) => ("prepare", Operator, true, "Inspect configured interfaces and return source-bound tool pins without acquiring observations or assessing support.") { required {source: Text, context: Object} optional {claim: NullableIdentifier} },
-    Execute(ExecuteRequest) => ("execute", Operator, true, "Execute one EAL program: acquire its evidence dependencies and retain its assessment using operator-selected tools.") { required {source: Text, context: Object} optional {claim: NullableIdentifier, now: NullableText} },
-    Reason(ReasonRequest) => ("reason", Operator, false, "Evaluate declared support and objections at an explicit or current UTC time.") { required {source: Text, context: Object} optional {collection_id: NullableIdentifier, now: NullableText} },
+    Execute(ExecuteRequest) => ("execute", Operator, true, "Execute one EAL program: acquire its evidence dependencies and retain its assessment using operator-selected tools. Use eal_review_discovery to check for gaps even when a claim is supported.") { required {source: Text, context: Object} optional {claim: NullableIdentifier, now: NullableText} },
+    Reason(ReasonRequest) => ("reason", Operator, false, "Evaluate declared support and objections at an explicit or current UTC time. Use eal_review_discovery to check for gaps in the retained assessment.") { required {source: Text, context: Object} optional {collection_id: NullableIdentifier, now: NullableText} },
     CompileAspic(CompileAspicRequest) => ("compile_aspic", Operator, false, "Compile checked EAL routes to an opt-in bounded ASPIC+ snapshot with a source map.") { required {source: Text, context: Object, collection_id: Identifier, goal: Goal} optional {now: NullableText, semantics: Semantics, query_mode: QueryMode, preference: NullableText} },
+    ReviewDiscovery(ReviewDiscoveryRequest) => ("review_discovery", Operator, false, "Before closing an investigation, check a stored assessment against the exact source and an independently chosen minimum list of evidence IDs. Reports gaps across all declared routes and objections, even for supported claims. Collects nothing and cannot detect every omitted alternative.") { required {source: Text, claim: Identifier, assessment_id: Identifier, required_evidence: NonEmptyIdentifiers} optional {} },
     Explain(ExplainRequest) => ("explain", Operator, false, "Retrieve a persisted reasoning result and its dependency explanations.") { required {assessment_id: Identifier} optional {claim: NullableIdentifier} },
     Packet(PacketRequest) => ("packet", Operator, false, "Return compact claim results with a reference to the full explanation.") { required {assessment_id: Identifier} optional {claim: NullableIdentifier, packet_limits: Packet} },
     Sources(SourcesRequest) => ("sources", Registered, false, "List developer-registered EAL sources and their selectable claims.") { required {} optional {limit: Limit, offset: Offset} },
@@ -288,6 +291,9 @@ impl FieldKind {
             Self::QueryMode => json!({"type":"string","default":DEFAULT_QUERY_MODE}),
             Self::Object => json!({"type":"object","additionalProperties":true}),
             Self::Strings => json!({"type":"array","items":{"type":"string"}}),
+            Self::NonEmptyIdentifiers => {
+                json!({"type":"array","minItems":1,"items":{"type":"string","minLength":1}})
+            }
             Self::NullableIdentifiers => {
                 json!({"anyOf":[{"type":"array","items":{"type":"string","minLength":1}},{"type":"null"}],"default":null})
             }
@@ -314,13 +320,11 @@ impl FieldKind {
             Self::Strings => value
                 .as_array()
                 .is_some_and(|items| items.iter().all(Value::is_string)),
+            Self::NonEmptyIdentifiers => value
+                .as_array()
+                .is_some_and(|items| !items.is_empty() && identifiers(items)),
             Self::NullableIdentifiers => {
-                value.is_null()
-                    || value.as_array().is_some_and(|items| {
-                        items
-                            .iter()
-                            .all(|value| value.as_str().is_some_and(|text| !text.is_empty()))
-                    })
+                value.is_null() || value.as_array().is_some_and(|items| identifiers(items))
             }
             Self::Attacks => value.as_array().is_some_and(|items| {
                 items.iter().all(|edge| {
@@ -337,6 +341,11 @@ impl FieldKind {
             .then_some(())
             .ok_or_else(|| format!("Invalid operation field {key} [EAL_OPERATION_FIELD]"))
     }
+}
+fn identifiers(items: &[Value]) -> bool {
+    items
+        .iter()
+        .all(|value| value.as_str().is_some_and(|text| !text.is_empty()))
 }
 fn validate_fields(arguments: &Value, fields: &[(&str, FieldKind, bool)]) -> Result<(), String> {
     let object = arguments

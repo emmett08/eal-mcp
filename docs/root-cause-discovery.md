@@ -1,0 +1,164 @@
+# What evidence would change the diagnosis?
+
+A scheduler set a retry delay of 1,500 seconds. A replay shows that the
+client can produce that delay by reading milliseconds as seconds. The scheduler can also select a
+configured delay and ignore the decoded value. Fixing the decoder would leave that
+second path unchanged. The next useful observation is the scheduler's choice
+for the failed request.
+
+The [runnable EAL/4 case](../examples/executable/root-cause/) lets an agent
+make this distinction. It separates a candidate mechanism (`diagnosis`),
+its contribution to this incident (`attribution`) and the effect of a specific
+change (`repair`). Each claim has its own evidence requirements.
+
+## Discover what the first explanation leaves implicit
+
+Start with the symptom, the affected requests, the time interval and a
+comparison in which the symptom is absent. Trace the value or event backwards
+through the deployed system. At each boundary ask who produced it, who could
+change or bypass it, and which observation identifies the path actually taken.
+A deployment manifest, a dependency lock file and a request trace can reveal
+different parts of that path. Follow a dependency into another repository when
+its behaviour could change the diagnosis or the choice of repair.
+
+For each inference, finish the sentence “These observations support this
+claim provided that …”. Change one of the resulting conditions while keeping
+the observations fixed. If the conclusion changes, the condition needs a test
+or an explicit qualification. For example, the replay result survives a switch
+to the configured delay. The attribution to the decoder does not.
+
+| Question | EAL/4 representation | What to inspect |
+| --- | --- | --- |
+| Which system produced the symptom? | `environment`, `evidence`, `require`, `max_age` | Incident identity, deployed artefacts, configuration, original observation time and comparison interval |
+| Does the upstream behaviour apply here? | `assumption` with `validate`, optionally `valid_from` and `valid_until` | Match the deployed build to the revision inspected. Check flags, generated code and local patches where relevant. |
+| Why does the observation favour this mechanism? | `reasoning` with `rationale` and evidence in `backing` | Read the producer's implementation, versioned specification and relevant change history. Check conflicts against observed behaviour. |
+| What else predicts the symptom? | A separate `claim` and `argument` for each material rival, with an `objection` where it changes an inference | Write predictions before inspecting the discriminating result. Allow simultaneous causes. Include a measurement fault where plausible. |
+| What must be true before attributing the incident? | Positive `evidence` or `premises` on the attribution argument | Check the actual incident path. Use `bind` to carry an observed identity between requests, or `derive` to test a retained value. |
+| What would the repair change? | A further claim with its own argument | Reproduce the failure before the change, replay after it and check a case the change must preserve. State the remaining scope of uncertainty. |
+
+Keep the source location, revision, query, coverage and finding for each
+external check. A specification establishes intended behaviour. The deployed
+code and incident observations establish what could execute and what did
+execute. When they disagree, preserve both findings and investigate the
+difference. A failed search needs its search bounds and access limitations.
+An empty trace is evidence of absence only if the relevant path would have
+produced a retained, identifiable event.
+
+An objection can challenge a conclusion (`-x> claim`), the applicability of a
+premise (`-x> assumption`), the warrant (`-x> reasoning`) or one application of
+that warrant (`-x> argument`). Evidence can also defeat an objection. The
+example targets the replay inference because the replay can be accurate even
+when the scheduler bypassed the decoder.
+
+## Make a missing check visible
+
+One accepted argument can support a claim. A missing observation can leave
+an objection inactive. Together these rules explain how an agent can see
+`supported` and a complete computation before it has tested a rival.
+
+Put indispensable checks on **every route to the stronger claim**. In the
+example, `wire_path` requires positive identification of the selected path.
+It reads the observation behind `override`, which can be usable even when its
+predicate evaluates to false. An agent using only the existing grammar can
+already withhold attribution this way. Keep applicability checks separate from
+the rival prediction. Otherwise a wrong build and a false prediction can both
+make a conjunction fail.
+
+The host also needs a reference independent of the argument under review.
+Derive a minimum list of evidence IDs from the incident scope, dependency
+inventory and rival predictions. Retain the reasons for including or excluding
+each source. Revisit the list when a new path appears. Copying the output of
+`eal_plan` into this list would hide anything the author forgot to declare.
+A separate reviewer can challenge the list. Where the review itself matters,
+a [scoped review](executable-programs.md) can supply evidence against a named
+criterion and scope.
+
+## Give the agent a repeatable investigation
+
+The following instruction can accompany an EAL file and the host's list.
+
+> State the narrowest claim the current observations support. Trace its
+> dependencies to the deployed revisions. For each material assumption,
+> identify an observation that could show it is wrong. Construct the strongest
+> competing explanation consistent with the observations. Include a joint
+> explanation if both mechanisms could contribute. State where their predictions
+> differ and obtain that evidence first. Extend the EAL source when a new
+> dependency or challenge appears. Compare the plan with the independent list,
+> collect, assess and review again. Pursue feasible checks that could
+> change the diagnosis or the choice of repair.
+> If access or budget prevents a decisive check, name the unresolved alternatives,
+> the missing observation and how to obtain it. Report the evidence for the
+> proposed repair separately.
+
+1. Call `eal_validate` and `eal_plan` for the intended claim. Inspect each
+   argument, its assumptions, backing and objections. An empty group prompts a
+   question about the inference. Counting declarations cannot answer it.
+2. Use authorised tools to research the missing context. Bind observations
+   through the operator's [manifest](direct-tools.md). Run `eal_execute`, or use
+   `eal_collect` followed by `eal_reason` for partial evidence.
+3. Call the operator tool `eal_review_discovery` with the exact source, claim,
+   retained assessment ID and independent minimum. The [example commands](../examples/executable/root-cause/README.md)
+   use the equivalent text host operation `review_discovery`.
+4. Follow the report back to the evidence, amend the argument or acquire the
+   missing observations, and reassess. Reopen the question when revisions,
+   configuration, observation age or contrary evidence change its basis.
+
+### Interpret the review
+
+`EAL/discovery-review/1` checks the assessed source including imports and the
+installed method identity. It reads the full stored assessment at `assessed_at`.
+It performs no collection. The report includes the source and context digests.
+An invalid assessment or mismatched revision cannot supply a review. Registered
+clients retain their existing restricted tools. An operator can review the
+stored assessment in the same workspace.
+
+| Result | Next action |
+| --- | --- |
+| `undeclared_evidence` | Add the missing declaration or document why the independent requirement changed. |
+| `disconnected_evidence` | The declaration exists outside the claim's dependencies. Check its intended role. A successful unrelated test cannot discharge it. |
+| `unresolved_evidence` | Inspect `availability_issues`. Follow `depends_on` to missing parents, resolve access or scope, refresh stale observations or repair an undecidable predicate. |
+| `requirements: not_met` | At least one comparable predicate failed and all were decidable. Inspect which one in `eal_explain`. A failed positive requirement and a failed rival prediction have different implications. |
+| `requirements: met` | The declared evidence predicates held. Check that the source, measurement and inference answer the intended question. |
+
+Inspect each argument's `method_status` as well. For instance, a rival may
+lack support because a typed method could not use its inputs. Check bindings,
+method predicates and verification results in `eal_explain` before excluding it.
+
+The independent list can only add gaps. The planner always follows all declared
+routes, assumptions, backing, objections, defences and bound inputs for the claim.
+A strict review can therefore request evidence on a route the engineer considers
+irrelevant. Explain and narrow the claim if that route lies outside the question.
+Evidence IDs check membership. An ID alone cannot ensure the predicate is strong
+enough or that every argument relies on it.
+
+### Decide when to stop
+
+Keep three results separate. `assessment_complete` concerns computation.
+`evidence_coverage: covered` means all three gap lists are empty, including when
+a test contradicts the proposed explanation. `claim_status` describes support
+under the authored argument. None certifies an exhaustive search.
+
+For automated use, have the **host** retain the reviewed source digest, scope,
+minimum checks and intended claim. The host should call the review itself and
+withhold a definitive answer on an error, a mismatched identity, incomplete
+computation, open coverage or lack of support for that exact claim. Check the
+expected direction of decisive tests, assumption intervals and unresolved
+challenges. A model can otherwise skip an optional call, weaken a predicate or
+substitute an easier claim. The [local model host](local-model-host.md#require-discovery-review-before-accepting-finish)
+can enforce the review with `requires_discovery_review`. The example shows a
+further check for reporting a supported repair. Other MCP clients need to
+enforce their own stopping rule.
+
+Stop with a bounded attribution when the evidence distinguishes the mechanism
+from the remaining material rivals for the stated incident. If a feasible
+observation could still change that conclusion or the repair, pursue it. When
+available tests cannot discriminate, report the surviving explanations or their
+shared consequence. A reversible mitigation may be justified while the cause
+remains open. A repair recommendation needs its own evidence.
+
+To measure the effect on agents, hold cases, evidence access and budgets fixed.
+Compare prose, the same obligations in EAL, and EAL with a host that requires
+review. Include cases with withheld evidence and cases where the first guess
+is correct. Score premature attribution, incorrect repairs, justified abstention,
+unnecessary investigation and cost separately. The executable example tests
+the distinction between outcomes. Agent behaviour requires this further study.

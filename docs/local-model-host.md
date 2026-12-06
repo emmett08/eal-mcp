@@ -172,6 +172,55 @@ native calls and responses. For assessment requests, interpret the native
 A completed call can return an unsupported claim or a validation diagnostic.
 Uncertain transport outcomes are retained without automatic replay.
 
+## Require discovery review before accepting finish
+
+For an investigation, set `requires_discovery_review` on the task. This option
+defaults to false. The following task uses the [retry example](../examples/executable/root-cause/).
+Run it with the same model and executable options as above, a separate workspace
+and output, and `--registry "$PWD/examples/executable/root-cause/tools.toml"`.
+
+```sh
+jq -n --rawfile source examples/executable/root-cause/case.eal '
+{
+  schema: "eal.tool-use-task/1",
+  id: "review-retry-repair",
+  request: "Execute the repair claim at the supplied time. Review the resulting assessment against the supplied checks. Stop unavailable if any decisive check remains inaccessible.",
+  requires_discovery_review: true,
+  state: {
+    source: $source, context: {}, claim: "repair", now: "2026-11-15T09:01:00Z",
+    required_evidence: ["deployment","specification","replay","override","wire_path","patch_replay","regression"]
+  },
+  allowed_tools: ["eal_execute","eal_review_discovery"]
+}' > .local-model/review-task.json
+```
+
+The operator supplies source, context, claim and a non-empty minimum evidence
+list. For a historical assessment supply `state.now`. Otherwise the server uses
+the current time. Keep imports and tool configuration under operator control.
+The model can copy the list with `{"$state":"required_evidence"}`.
+
+The host rejects `finish` until the operator server has reviewed the latest
+assessment made during this run, computation is complete and the evidence is
+covered. A new collection or assessment reopens the check. The compact history
+shows coverage and lists gaps when space allows. The host checks the full
+response even when the summary omits details. A blocked agent can still stop
+as unavailable or failed. The normal step and transport limits still apply.
+
+A finished investigation can yield a contested or unsupported claim. Inspect
+the actual review response before reporting the result. The [example host
+check](../examples/executable/root-cause/#let-the-host-check-the-proposed-conclusion)
+also tests support and the direction of the decisive observations. An omission
+from both the source and the operator list still needs [independent investigation](root-cause-discovery.md).
+A new or amended argument needs a new task with the revised inputs.
+
+To exercise early finish, successful review and a missing required check
+against an installed server without model weights, run the scripted test.
+
+```sh
+EAL_MODEL_NATIVE="$PWD/target/debug/eal-mcp" \
+  cargo test --workspace --locked --test native_discovery -- --ignored
+```
+
 ## Select an observational catalogue scope
 
 The default catalogue follows native discovery and any operator `allowed_tools`.

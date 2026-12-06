@@ -73,6 +73,11 @@ pub(super) fn check(
                 Some("goal"),
             ),
             (
+                "review_discovery",
+                json!({"source":SOURCE, "claim":"works", "assessment_id":assessment["assessment_id"], "required_evidence":["reading"]}),
+                Some("required_evidence"),
+            ),
+            (
                 "explain",
                 json!({"assessment_id":assessment["assessment_id"]}),
                 Some("assessment_id"),
@@ -106,6 +111,12 @@ pub(super) fn check(
             format!("MCP rejected valid {name}: {answer}"),
         )?;
 
+        if name == "review_discovery" {
+            ensure(
+                answer["structuredContent"]["evidence_coverage"] == "covered",
+                "Installed review did not cover the measured reading",
+            )?;
+        }
         let mut invalids = vec![{
             let mut value = arguments.clone();
             value["unknown_field"] = json!(true);

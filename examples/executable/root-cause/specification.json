@@ -1,0 +1,18 @@
+{
+  "observed_at": "2026-11-15T09:00:00Z",
+  "context": {},
+  "request": {
+    "tool": "upstream_schema",
+    "tool_version": "1",
+    "input": {
+      "repository": "producer",
+      "revision": "p4",
+      "path": "schema/retry.json",
+      "field": "retry_delay"
+    },
+    "context": {}
+  },
+  "value": {
+    "unit": "ms"
+  }
+}

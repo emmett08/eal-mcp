@@ -1,0 +1,117 @@
+// Synthetic incident T17. The fixture names p4, c7 and c8 stand for immutable builds.
+language "EAL/4"
+
+environment incident {
+  require true
+}
+tool release_log {
+  version "1"
+}
+tool upstream_schema {
+  version "1"
+}
+tool paired_trial {
+  version "1"
+}
+tool decision_trace {
+  version "1"
+}
+tool patch_trial {
+  version "1"
+}
+tool control_trial {
+  version "1"
+}
+
+context environment incident, max_age 3600, kind observation {
+  evidence deployment {
+    tool release_log
+    input {"trace":"T17"}
+    require producer == "p4"
+    require client == "c7"
+    require retry_delay == 1500
+    require scheduled_ms == 1500000
+  }
+  assumption matching_builds {
+    statement "The upstream schema for p4 and the replay of c7 apply to the builds in trace T17."
+    validate deployment
+  }
+  evidence specification {
+    tool upstream_schema
+    input {"repository":"producer","revision":"p4","path":"schema/retry.json","field":"retry_delay"}
+    require unit == "ms"
+  }
+  evidence replay {
+    tool paired_trial
+    input {"client":"c7","retry_delay":1500,"path":"wire"}
+    require changed_only == "decoder_unit"
+    require original_unit == "s"
+    require original_ms == 1500000
+    require corrected_unit == "ms"
+    require corrected_ms == 1500
+  }
+  reasoning reproduce_delay {
+    method "structured/1"
+    rationale "The wire decoder reproduces the scheduled delay. Changing only its unit restores the duration specified by the producer. This explains T17 if the scheduler used that decoder's output."
+    backing [specification]
+  }
+  claim diagnosis {
+    statement "Interpreting milliseconds as seconds is a candidate explanation for the delay in T17."
+  }
+  argument reproduce = [evidence replay, assumptions matching_builds] via reproduce_delay => diagnosis
+
+  // The file importer checks trace and build in the request independently of this Boolean.
+  evidence override {
+    tool decision_trace
+    input {"trace":"T17","client":"c7"}
+    require used_override == true
+  }
+  reasoning read_selection {
+    method "structured/1"
+    rationale "The scheduler records whether it selected the configured delay for this request."
+  }
+  claim configured_delay {
+    statement "The scheduler selected the configured delay in T17."
+  }
+  argument configured = [evidence override] via read_selection => configured_delay
+  objection bypass = [premises configured_delay] -x> reasoning reproduce_delay
+
+  // A measured negative remains readable through bind. Require positive path evidence too.
+  evidence wire_path {
+    kind calculation
+    input {"decision":null}
+    bind "/decision" from override ""
+    derive decision
+    require used_override == false
+    require selected_source == "wire"
+    require decoded_ms == 1500000
+  }
+  reasoning trace_selection {
+    method "structured/1"
+    rationale "The scheduler selected the decoded value in T17. Its value matches the incident delay and the paired trial isolates the unit conversion."
+  }
+  claim attribution {
+    statement "The client interpreted milliseconds as seconds, causing the scheduler to set a delay of 1,500,000 ms for T17."
+  }
+  argument attribute = [premises diagnosis, evidence wire_path] via trace_selection => attribution
+
+  evidence patch_replay {
+    tool patch_trial
+    input {"client":"c8","trace":"T17","path":"wire","retry_delay":1500}
+    require scheduled_ms == 1500
+  }
+  evidence regression {
+    tool control_trial
+    input {"baseline":"c7","candidate":"c8","path":"configured","configured_ms":3000}
+    require baseline_ms == 3000
+    require candidate_ms == 3000
+  }
+  reasoning check_patch {
+    method "structured/1"
+    rationale "The patched build schedules the specified duration on the incident replay and preserves the configured delay in the control."
+  }
+  claim repair {
+    statement "For the fault attributed to T17, c8 corrects the replay and preserves the 3,000 ms configured delay in the control."
+  }
+  argument verify_patch = [premises attribution, evidence patch_replay, regression] via check_patch => repair
+}

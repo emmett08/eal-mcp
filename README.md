@@ -11,6 +11,10 @@ The [first-run guide](docs/getting-started.md) executes a complete synthetic
 example. The [EngArg guide](https://github.com/emmett08/engarg/blob/main/docs/index.md)
 covers model-assisted authoring and generating missing tool implementations.
 
+For incident analysis, the [discovery guide](docs/root-cause-discovery.md)
+and [runnable case](examples/executable/root-cause/) show how to test a rival
+explanation, identify missing upstream evidence and assess a repair separately.
+
 For local adapter inference, [the optional model host](docs/local-model-host.md)
 loads a verified Qwen model and the original tool-use LoRA weights, then proposes
 calls to the native MCP server.

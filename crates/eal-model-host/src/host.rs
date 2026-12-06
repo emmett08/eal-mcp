@@ -348,6 +348,30 @@ pub async fn run_policy<S: Session, G: Generator>(
             .cloned()
             .ok_or_else(|| anyhow!("task requires host state object"))?,
     };
+    let review_required = match task.get("requires_discovery_review") {
+        None => false,
+        Some(flag) => flag
+            .as_bool()
+            .ok_or_else(|| anyhow!("requires_discovery_review must be boolean"))?,
+    };
+    if review_required
+        && !(state.get("source").is_some_and(Value::is_string)
+            && state.get("context").is_some_and(Value::is_object)
+            && state.get("claim").is_some_and(Value::is_string)
+            && state
+                .get("required_evidence")
+                .and_then(Value::as_array)
+                .is_some_and(|ids| {
+                    !ids.is_empty()
+                        && ids
+                            .iter()
+                            .all(|id| id.as_str().is_some_and(|s| !s.trim().is_empty()))
+                }))
+    {
+        bail!(
+            "discovery review requires task state with source, context, claim and non-empty required_evidence"
+        );
+    }
     let mut tools = session.tools().clone();
     if let Some(allowed) = task.get("allowed_tools") {
         let allowed = allowed
@@ -378,7 +402,8 @@ pub async fn run_policy<S: Session, G: Generator>(
     let mut calls = Vec::new();
     let mut completed_calls = BTreeSet::new();
     let mut stop = "step_limit".to_owned();
-    let mut fresh_assessment = false;
+    let mut fresh_assessment = None;
+    let mut reviewed = false;
     let mut last: Option<Value> = None;
     let mut input_tokens = 0usize;
     let mut output_tokens = 0usize;
@@ -422,9 +447,11 @@ pub async fn run_policy<S: Session, G: Generator>(
                     Some("finish requires a completed successful tool result".into())
                 } else if options.completion_guard == CompletionGuard::AssessmentRequested
                     && task.get("requires_assessment").and_then(Value::as_bool) == Some(true)
-                    && !fresh_assessment
+                    && fresh_assessment.is_none()
                 {
                     Some("the requested assessment is incomplete; use the retained collection_id for reasoning".into())
+                } else if review_required && !reviewed {
+                    Some("finish requires eal_review_discovery for the latest assessment with complete computation and covered evidence".into())
                 } else {
                     stop = "finished".into();
                     attempts.push(attempt);
@@ -449,7 +476,13 @@ pub async fn run_policy<S: Session, G: Generator>(
                 } else {
                     call_identity
                 })?;
-                if completed_calls.contains(&identity) {
+                if review_required
+                    && matches!(tool.as_str(), "eal_execute" | "eal_reason")
+                    && arguments.get("now").filter(|v| !v.is_null())
+                        != state.get("now").filter(|v| !v.is_null())
+                {
+                    Some("Use the task assessment time, or omit now for current time".into())
+                } else if completed_calls.contains(&identity) {
                     Some("identical call already completed; use its retained result".into())
                 } else {
                     let tick = Instant::now();
@@ -464,7 +497,8 @@ pub async fn run_policy<S: Session, G: Generator>(
                                     "eal_collect" | "eal_collect_claim" | "eal_execute"
                                 )
                             {
-                                fresh_assessment = false;
+                                fresh_assessment = None;
+                                reviewed = false;
                             }
                             if returned_ids.contains_key("assessment_id")
                                 && matches!(
@@ -472,7 +506,15 @@ pub async fn run_policy<S: Session, G: Generator>(
                                     "eal_reason" | "eal_execute" | "eal_assess_known"
                                 )
                             {
-                                fresh_assessment = true;
+                                fresh_assessment = returned_ids.get("assessment_id").cloned();
+                                reviewed = false;
+                            }
+                            if review_required && tool == "eal_review_discovery" {
+                                reviewed = discovery_review_complete(
+                                    &call,
+                                    fresh_assessment.as_ref(),
+                                    &state,
+                                );
                             }
                             state.extend(returned_ids);
                             history.push(policy::summary(&reply, &tool));
@@ -508,11 +550,32 @@ pub async fn run_policy<S: Session, G: Generator>(
         "input_tokens":input_tokens,"output_tokens":output_tokens,
         "tool_dispatches":session.dispatched_tool_calls().zip(dispatches_before).map(|(a,b)|a.saturating_sub(b)),"uncertain_tool_call_attempts":uncertain_dispatches,
         "host_variant":{"prompt":options.prompt,"completion_guard":options.completion_guard,"canonical_call_identity":options.canonical_call_identity}});
+    if review_required {
+        report["host_variant"]["requires_discovery_review"] = json!(true);
+    }
     if options.evidence_guided {
         report["host_variant"]["evidence_guided"] = evidence_guidance_rule();
         report["discovered_catalogue"] = serde_json::to_value(session.tools())?;
     }
     Ok(report)
+}
+
+// Read the actual server response, never the model-facing summary. A later
+// collection invalidates the assessment even if the old ID remains in state.
+fn discovery_review_complete(call: &Value, latest: Option<&Value>, state: &HostState) -> bool {
+    let Some(id) = latest else { return false };
+    let Some(review) = policy::result_value(&call["response"]) else {
+        return false;
+    };
+    ["source", "claim", "required_evidence"]
+        .iter()
+        .all(|key| call["arguments"].get(*key) == state.get(*key))
+        && &call["arguments"]["assessment_id"] == id
+        && review["schema"] == "EAL/discovery-review/1"
+        && &review["assessment_id"] == id
+        && review["claim"] == state["claim"]
+        && review["assessment_complete"] == true
+        && review["evidence_coverage"] == "covered"
 }
 
 /// Canonicalisation is used for call identity only, never for source or argument transport.

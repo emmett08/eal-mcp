@@ -23,6 +23,10 @@ fn cases() -> Vec<(&'static str, Value)> {
             "compile_aspic",
             json!({"source":"source","context":{},"collection_id":"collection","goal":"outcome"}),
         ),
+        (
+            "review_discovery",
+            json!({"source":"source","claim":"outcome","assessment_id":"assessment","required_evidence":["upstream.replay"]}),
+        ),
         ("explain", json!({"assessment_id":"assessment"})),
         ("packet", json!({"assessment_id":"assessment"})),
         ("sources", json!({})),
@@ -98,6 +102,20 @@ fn every_operation_uses_one_closed_typed_request_contract() {
         let mut oversized = args.clone();
         oversized["oversized"] = json!("x".repeat(4 * 1024 * 1024 + 1));
         assert_admission(name, &oversized, false);
+    }
+}
+#[test]
+fn discovery_requires_an_independent_nonempty_evidence_list() {
+    let operation = Operation::ReviewDiscovery;
+    assert_eq!(operation.exposure(), Exposure::Operator);
+    assert!(!operation.acquires());
+    for ids in [json!([]), json!([""]), json!(["valid", null]), json!([1])] {
+        let args = json!({
+            "source":"source", "claim":"outcome", "assessment_id":"assessment",
+            "required_evidence":ids
+        });
+        assert_admission(operation.name(), &args, false);
+        assert!(eal_mcp::guard::validate_schema(&args, &operation.schema()).is_err());
     }
 }
 #[test]

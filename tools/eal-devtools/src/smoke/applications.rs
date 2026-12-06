@@ -20,6 +20,7 @@ const OPERATOR: &[&str] = &[
     "eal_prepare",
     "eal_reason",
     "eal_compile_aspic",
+    "eal_review_discovery",
     "eal_explain",
     "eal_packet",
     "eal_grounded",
@@ -352,7 +353,7 @@ pub fn run(options: &Options) -> Result<Value> {
         });
         server.finish()?;
     }
-    checks.push("all seventeen operations through installed text and MCP entry points with valid, missing, unknown, wrong-type, null, empty-identifier and oversized requests");
+    checks.push("operator and registered operations through installed text and MCP entry points with valid, missing, unknown, wrong-type, null, empty-identifier and oversized requests");
     checks
         .push("all installed native children ran with PATH empty; HTTP servers emitted no stdout");
     ensure(

@@ -217,6 +217,21 @@ pub fn summary(reply: &Value, tool: &str) -> Value {
                     object.insert(key.into(), v.clone());
                 }
             }
+            if tool == "eal_review_discovery" {
+                for key in [
+                    "claim",
+                    "claim_status",
+                    "assessment_complete",
+                    "evidence_coverage",
+                    "undeclared_evidence",
+                    "disconnected_evidence",
+                    "unresolved_evidence",
+                ] {
+                    if let Some(v) = value.get(key) {
+                        object.insert(key.into(), v.clone());
+                    }
+                }
+            }
             let assessment = value
                 .get("assessment")
                 .and_then(Value::as_object)
@@ -228,7 +243,15 @@ pub fn summary(reply: &Value, tool: &str) -> Value {
             }
             if serde_json::to_vec(&result).unwrap_or_default().len() > 3000 {
                 let object = result.as_object_mut().unwrap();
-                for key in ["claims", "diagnostics", "labels"] {
+                for key in [
+                    "claims",
+                    "diagnostics",
+                    "labels",
+                    "claim",
+                    "undeclared_evidence",
+                    "disconnected_evidence",
+                    "unresolved_evidence",
+                ] {
                     object.remove(key);
                 }
                 object.insert("details_omitted".into(), true.into());
@@ -318,6 +341,9 @@ pub fn messages_for_variant(
         serde_json::to_string(&visible)?,
         catalogue_view(tools)
     );
+    if task["requires_discovery_review"] == true {
+        prompt.push_str("\nBefore finish, assess the supplied case and call eal_review_discovery with the latest assessment_id and task-bound required_evidence. Finish requires complete computation and covered evidence. Report unavailable if decisive inputs cannot be obtained. Coverage alone says nothing about claim support.");
+    }
     if !history.is_empty() {
         prompt.push_str("\nRecent calls: ");
         prompt.push_str(&serde_json::to_string(

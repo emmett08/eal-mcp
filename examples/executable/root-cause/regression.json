@@ -1,0 +1,19 @@
+{
+  "observed_at": "2026-11-15T09:00:00Z",
+  "context": {},
+  "request": {
+    "tool": "control_trial",
+    "tool_version": "1",
+    "input": {
+      "baseline": "c7",
+      "candidate": "c8",
+      "path": "configured",
+      "configured_ms": 3000
+    },
+    "context": {}
+  },
+  "value": {
+    "baseline_ms": 3000,
+    "candidate_ms": 3000
+  }
+}
