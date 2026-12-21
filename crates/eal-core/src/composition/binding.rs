@@ -95,9 +95,28 @@ impl Lowerer<'_> {
             })
             .collect()
     }
+    // Definitions reference qualified names only. Search enclosing modules,
+    // stopping at the current import or pattern instance so that a missing
+    // term cannot acquire a meaning from the caller.
+    fn bind_definitions(&self, definitions: &mut [String], record: &Record) {
+        for name in definitions {
+            let mut prefix = record.scope.prefix.as_str();
+            loop {
+                let candidate = qualify(prefix, name);
+                if prefix.len() <= record.scope.definition_root_len
+                    || self.symbols.contains_key(&candidate)
+                {
+                    *name = candidate;
+                    break;
+                }
+                prefix = prefix.rsplit_once('.').map_or("", |(parent, _)| parent);
+            }
+        }
+    }
     pub(super) fn resolved(&mut self, record: &Record) -> Entity {
         let mut value = record.value.clone();
         match &mut value {
+            Entity::Definition(v) => self.bind_definitions(&mut v.definitions, record),
             Entity::Evidence(v) => {
                 v.tool = v.tool.as_ref().map(|tool| self.scalar(tool, record));
                 v.environment = self.scalar(&v.environment, record);
@@ -105,12 +124,17 @@ impl Lowerer<'_> {
                     binding.evidence = self.scalar(&binding.evidence, record);
                 }
             }
-            Entity::Claim(v) => v.environment = self.scalar(&v.environment, record),
+            Entity::Claim(v) => {
+                self.bind_definitions(&mut v.definitions, record);
+                v.environment = self.scalar(&v.environment, record);
+            }
             Entity::Assumption(v) => {
+                self.bind_definitions(&mut v.definitions, record);
                 v.environment = self.scalar(&v.environment, record);
                 v.validation = self.scalar(&v.validation, record);
             }
             Entity::Reasoning(v) => {
+                self.bind_definitions(&mut v.definitions, record);
                 v.backing = self.sequence(&v.backing, record);
                 if let Some(t) = &mut v.transfer {
                     t.source = self.scalar(&t.source, record);

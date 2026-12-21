@@ -206,6 +206,7 @@ fn field_source(value: &Field) -> String {
         Field::Require { expression: value }
         | Field::Result { expression: value }
         | Field::Derive { expression: value } => expression(value),
+        Field::Definitions { references } => format!("[{}]", references.join(", ")),
         Field::Backing { references: values } => format!("[{}]", references(values)),
         Field::Transfer {
             source,
@@ -322,6 +323,9 @@ fn declaration_source(output: &mut String, declaration: &Declaration, depth: usi
         DeclarationKind::Tool { name, fields } => named_fields(output, "tool", name, fields, depth),
         DeclarationKind::Evidence { name, fields } => {
             named_fields(output, "evidence", name, fields, depth)
+        }
+        DeclarationKind::Definition { name, fields } => {
+            named_fields(output, "definition", name, fields, depth)
         }
         DeclarationKind::Assumption { name, fields } => {
             named_fields(output, "assumption", name, fields, depth)

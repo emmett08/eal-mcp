@@ -237,6 +237,7 @@ impl Lowerer<'_> {
         scope.defaults = pattern.defaults.clone();
         if let Some(body) = &pattern.body {
             scope.prefix = application.name.clone();
+            scope.definition_root_len = scope.prefix.len();
             scope.source_file = template.scope.source_file.clone();
             self.block(body, &scope)?;
         } else {

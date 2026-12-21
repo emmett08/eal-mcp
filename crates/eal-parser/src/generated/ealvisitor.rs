@@ -476,6 +476,24 @@ pub trait EALVisitor<'input>: ParseTreeVisitor<'input,EALParserContextType>{
 	 */
 	fn visit_lineEnd(&mut self, ctx: &LineEndContext<'input>) { self.visit_children(ctx) }
 
+	/**
+	 * Visit a parse tree produced by {@link EALParser#definitionDecl}.
+	 * @param ctx the parse tree
+	 */
+	fn visit_definitionDecl(&mut self, ctx: &DefinitionDeclContext<'input>) { self.visit_children(ctx) }
+
+	/**
+	 * Visit a parse tree produced by {@link EALParser#definitionField}.
+	 * @param ctx the parse tree
+	 */
+	fn visit_definitionField(&mut self, ctx: &DefinitionFieldContext<'input>) { self.visit_children(ctx) }
+
+	/**
+	 * Visit a parse tree produced by {@link EALParser#definitionsField}.
+	 * @param ctx the parse tree
+	 */
+	fn visit_definitionsField(&mut self, ctx: &DefinitionsFieldContext<'input>) { self.visit_children(ctx) }
+
 }
 
 pub trait EALVisitorCompat<'input>:ParseTreeVisitorCompat<'input, Node= EALParserContextType>{
@@ -1103,6 +1121,30 @@ pub trait EALVisitorCompat<'input>:ParseTreeVisitorCompat<'input, Node= EALParse
 			self.visit_children(ctx)
 		}
 
+	/**
+	 * Visit a parse tree produced by {@link EALParser#definitionDecl}.
+	 * @param ctx the parse tree
+	 */
+		fn visit_definitionDecl(&mut self, ctx: &DefinitionDeclContext<'input>) -> Self::Return {
+			self.visit_children(ctx)
+		}
+
+	/**
+	 * Visit a parse tree produced by {@link EALParser#definitionField}.
+	 * @param ctx the parse tree
+	 */
+		fn visit_definitionField(&mut self, ctx: &DefinitionFieldContext<'input>) -> Self::Return {
+			self.visit_children(ctx)
+		}
+
+	/**
+	 * Visit a parse tree produced by {@link EALParser#definitionsField}.
+	 * @param ctx the parse tree
+	 */
+		fn visit_definitionsField(&mut self, ctx: &DefinitionsFieldContext<'input>) -> Self::Return {
+			self.visit_children(ctx)
+		}
+
 }
 
 impl<'input,T> EALVisitor<'input> for T
@@ -1496,6 +1538,21 @@ where
 
 	fn visit_lineEnd(&mut self, ctx: &LineEndContext<'input>){
 		let result = <Self as EALVisitorCompat>::visit_lineEnd(self, ctx);
+        *<Self as ParseTreeVisitorCompat>::temp_result(self) = result;
+	}
+
+	fn visit_definitionDecl(&mut self, ctx: &DefinitionDeclContext<'input>){
+		let result = <Self as EALVisitorCompat>::visit_definitionDecl(self, ctx);
+        *<Self as ParseTreeVisitorCompat>::temp_result(self) = result;
+	}
+
+	fn visit_definitionField(&mut self, ctx: &DefinitionFieldContext<'input>){
+		let result = <Self as EALVisitorCompat>::visit_definitionField(self, ctx);
+        *<Self as ParseTreeVisitorCompat>::temp_result(self) = result;
+	}
+
+	fn visit_definitionsField(&mut self, ctx: &DefinitionsFieldContext<'input>){
+		let result = <Self as EALVisitorCompat>::visit_definitionsField(self, ctx);
         *<Self as ParseTreeVisitorCompat>::temp_result(self) = result;
 	}
 

@@ -535,3 +535,38 @@ fn an_emitted_rule_can_carry_a_priority_even_without_a_complete_derivation() {
     assert_eq!(result["source_map"]["inactive_priorities"], json!([]));
     assert_eq!(result["formal"]["query_status"], "accepted");
 }
+
+#[test]
+fn definitions_preserve_the_theory_with_and_without_evidence() {
+    let mut original = native_case::case();
+    let mut annotated = original.clone();
+    let source = native_case::SOURCE.replace(
+        "claim working {",
+        "definition Pass {\n statement \"The measured result is true.\"\n}\nclaim working {\n definitions [Pass]",
+    );
+    annotated["source"] = json!(source);
+    annotated["records"]["observed"] = native_case::observation(
+        &source,
+        "observed",
+        &annotated["context"],
+        json!({"passed":true}),
+    );
+    for expected in ["supported", "unsupported"] {
+        let before = compile(&original);
+        let after = compile(&annotated);
+        assert!(before["source_map"].get("definitions").is_none());
+        assert_eq!(
+            after["source_map"]["definitions"]["Pass"]["statement"],
+            "The measured result is true."
+        );
+        assert_eq!(
+            after["source_map"]["definition_references"]["working"],
+            json!(["Pass"])
+        );
+        assert_eq!(after["theory"], before["theory"]);
+        assert_eq!(after["claim_status"], expected);
+        assert_eq!(after["authored_claim_status"], expected);
+        original["records"] = json!({});
+        annotated["records"] = json!({});
+    }
+}

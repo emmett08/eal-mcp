@@ -15,6 +15,53 @@ Acquired empirical fields can merge with authored query fields only when overlap
 agree. That rule prevents a tool result from silently changing the fixed query
 whose result the argument interprets.
 
+## Named definitions
+
+A `definition` gives a term or symbol a meaning within its scope. The optional
+`definitions` field identifies the terms used by a claim, assumption, reasoning
+declaration or another definition. Existing EAL/4 programmes need no changes.
+
+```eal
+language "EAL/4"
+definition Domain {
+  statement "Z is the set of observations for which a decision is required."
+}
+definition DecisionRule {
+  statement "A deterministic decision rule assigns exactly one action to each element of Z."
+  definitions [Domain]
+}
+environment binary {
+  require domain == "binary"
+}
+claim incomplete {
+  environment binary
+  definitions [DecisionRule]
+  statement "For Z = {0, 1}, the assignment δ(1) = b alone leaves the decision rule incomplete."
+}
+```
+
+Each definition has one non-blank `statement`. A declaration may cite one
+non-empty list of distinct definition names. A reference resolves in the
+nearest enclosing namespace that declares the name. The search stops at the
+root of an imported file or a pattern instance. For example, after
+`import "terms.eal" as terms`, `definitions [terms.DecisionRule]` cites the
+imported declaration. Its reference to `Domain` resolves to `terms.Domain`
+even if the importing file also declares `Domain`. Validation
+rejects unresolved names, references to other kinds of declaration and cycles
+between definitions.
+
+The claim remains unsupported until an argument establishes it. EAL checks
+the names in each list and treats the statements as prose. Definitions cannot
+supply evidence, premises or backing. A challenge to the applicability of a
+definition can target a separate claim about its use in the model.
+
+The compiled programme retains each declaration's direct references.
+Assessments and compiled ASPIC source maps retain the `definitions` table
+and, when present, the `definition_references` from claims, assumptions and
+reasoning declarations. The table includes links between definitions.
+Changing a definition changes the programme digest. Definitions introduce
+no ASPIC premises or rules.
+
 ## Evidence inputs and dependencies
 
 An evidence declaration selects exactly one external `tool` or a pure `derive`

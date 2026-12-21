@@ -7,6 +7,7 @@ impl Checker<'_> {
         let p = self.program;
         let count = p.environments.len()
             + p.tools.len()
+            + p.definitions.len()
             + p.evidence.len()
             + p.assumptions.len()
             + p.reasoning.len()
@@ -41,6 +42,7 @@ impl Checker<'_> {
         }
         records!(p.environments);
         records!(p.tools);
+        records!(p.definitions);
         records!(p.evidence);
         records!(p.assumptions);
         records!(p.reasoning);
@@ -122,12 +124,21 @@ impl Checker<'_> {
                         .keys()
                         .chain(fresh.arguments.keys())
                         .find(|name| p.arguments.get(*name) != fresh.arguments.get(*name))
+                        .or_else(|| {
+                            p.definitions
+                                .keys()
+                                .chain(fresh.definitions.keys())
+                                .find(|name| {
+                                    p.definitions.get(*name) != fresh.definitions.get(*name)
+                                })
+                        })
                         .cloned();
                     (
                         p.evidence.values().any(|value| !value.max_age.is_finite())
                             || differs!(language)
                             || differs!(environments)
                             || differs!(tools)
+                            || differs!(definitions)
                             || differs!(evidence)
                             || differs!(assumptions)
                             || differs!(reasoning)
@@ -144,7 +155,11 @@ impl Checker<'_> {
                 Err(_) => (true, None),
             };
             if different {
-                self.error("stale_pattern_expansion","Stored arguments or diagnostics differ from the declared patterns and applications; lower the edited program again",changed.as_deref());
+                self.error(
+                    "stale_pattern_expansion",
+                    "Recomposition could not reproduce the stored declarations and diagnostics",
+                    changed.as_deref(),
+                );
             }
         }
         if p.language != crate::LANGUAGE {
@@ -178,6 +193,7 @@ impl Checker<'_> {
                             problems: Vec::new(),
                             references: false,
                         };
+                        checker.definitions();
                         checker.predicates();
                         checker.tools_and_evidence();
                         checker.acquisition_bindings();

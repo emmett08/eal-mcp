@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod acquisition;
 mod declarations;
+mod definitions;
 mod directives;
 mod graph;
 mod predicates;
@@ -71,6 +72,7 @@ pub fn validate(program: &Program, registry: &MethodRegistry) -> Vec<Diagnostic>
     if !checker.declarations() {
         return checker.problems;
     }
+    checker.definitions();
     checker.predicates();
     checker.tools_and_evidence();
     checker.acquisition_bindings();

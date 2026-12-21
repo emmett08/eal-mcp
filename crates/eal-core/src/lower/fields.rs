@@ -45,6 +45,7 @@ impl Builder<'_> {
         };
         let required: &[&str] = match kind {
             "tool" => &["version"],
+            "definition" => &["statement"],
             "evidence" => &["kind", "environment", "max_age"],
             "assumption" => &["statement", "environment", "validate"],
             "reasoning" => &["method", "rationale"],
@@ -169,6 +170,13 @@ impl Builder<'_> {
             },
             "result" => Field::Result {
                 expression: self.expression(self.child(id, "expression")?)?,
+            },
+            "definitions" => Field::Definitions {
+                references: self
+                    .children(id, "qualifiedName")
+                    .into_iter()
+                    .map(|name| self.text(name))
+                    .collect(),
             },
             "backing" => Field::Backing {
                 references: self.references(self.child(id, "referenceList")?)?,

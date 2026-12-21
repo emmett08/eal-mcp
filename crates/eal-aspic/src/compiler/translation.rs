@@ -118,6 +118,12 @@ pub(super) fn translate(
     options: &CompileOptions<'_>,
 ) -> Result<(Value, Value), AspicError> {
     let mut state = Translation::new(program, records, assessment, options.goal)?;
+    // Preserve authored terminology only in the source map. It creates no atoms.
+    for key in ["definitions", "definition_references"] {
+        if let Some(value) = assessment.get(key) {
+            state.mapping[key] = value.clone();
+        }
+    }
     state.observations()?;
     state.arguments()?;
     state.objections()?;
