@@ -77,6 +77,12 @@ impl<'a> Fields<'a> {
             _ => None,
         })
     }
+    fn definitions(&self) -> Vec<String> {
+        match self.get("definitions") {
+            Some(Field::Definitions { references }) => references.clone(),
+            _ => Vec::new(),
+        }
+    }
     fn predicates(&self) -> Vec<s::Predicate> {
         self.fields
             .iter()
@@ -219,6 +225,17 @@ pub(super) fn entity(
                 version: f.text("version")?,
             })
         }
+        DeclarationKind::Definition {
+            name,
+            fields: values,
+        } => {
+            let f = fields(values.as_slice(), "definition");
+            Entity::Definition(s::Definition {
+                name: name.clone(),
+                statement: f.text("statement")?,
+                definitions: f.definitions(),
+            })
+        }
         DeclarationKind::Evidence {
             name,
             fields: values,
@@ -279,6 +296,7 @@ pub(super) fn entity(
             Entity::Assumption(s::Assumption {
                 name: name.clone(),
                 statement: f.text("statement")?,
+                definitions: f.definitions(),
                 environment: f.text("environment")?,
                 validation: f.text("validate")?,
                 valid_from: f.optional("valid_from"),
@@ -312,6 +330,7 @@ pub(super) fn entity(
                 name: name.clone(),
                 method: f.text("method")?,
                 rationale: f.text("rationale")?,
+                definitions: f.definitions(),
                 backing,
                 predicates: f.predicates(),
                 transfer,
@@ -322,12 +341,13 @@ pub(super) fn entity(
             fields: values,
         } => {
             let f = fields(values.as_slice(), "claim");
-            Entity::Claim(s::Claim {
+            Entity::Claim(Box::new(s::Claim {
                 name: name.clone(),
                 statement: f.text("statement")?,
+                definitions: f.definitions(),
                 environment: f.text("environment")?,
                 proposition: f.proposition()?,
-            })
+            }))
         }
         DeclarationKind::Argument { name, flow, .. } => Entity::Argument(argument(name, flow)),
         DeclarationKind::Pattern {
@@ -440,6 +460,9 @@ pub(super) fn insert(program: &mut s::Program, value: Entity) {
         Entity::Tool(v) => {
             program.tools.insert(v.name.clone(), v);
         }
+        Entity::Definition(v) => {
+            program.definitions.insert(v.name.clone(), v);
+        }
         Entity::Evidence(v) => {
             program.evidence.insert(v.name.clone(), v);
         }
@@ -450,7 +473,7 @@ pub(super) fn insert(program: &mut s::Program, value: Entity) {
             program.reasoning.insert(v.name.clone(), v);
         }
         Entity::Claim(v) => {
-            program.claims.insert(v.name.clone(), v);
+            program.claims.insert(v.name.clone(), *v);
         }
         Entity::Argument(v) => {
             program.arguments.insert(v.name.clone(), v);
@@ -509,6 +532,7 @@ pub fn pattern_metadata(
                 }
                 DeclarationKind::Environment { .. }
                 | DeclarationKind::Tool { .. }
+                | DeclarationKind::Definition { .. }
                 | DeclarationKind::Evidence { .. }
                 | DeclarationKind::Assumption { .. }
                 | DeclarationKind::Reasoning { .. }

@@ -5,6 +5,7 @@ fn declaration_name(value: &DeclarationKind) -> Option<(&str, &str)> {
     Some(match value {
         DeclarationKind::Environment { name, .. } => (name, "environment"),
         DeclarationKind::Tool { name, .. } => (name, "tool"),
+        DeclarationKind::Definition { name, .. } => (name, "definition"),
         DeclarationKind::Evidence { name, .. } => (name, "evidence"),
         DeclarationKind::Assumption { name, .. } => (name, "assumption"),
         DeclarationKind::Reasoning { name, .. } => (name, "reasoning"),

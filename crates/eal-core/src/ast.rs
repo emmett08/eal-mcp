@@ -143,6 +143,9 @@ pub enum Field {
     Result {
         expression: Expression,
     },
+    Definitions {
+        references: Vec<String>,
+    },
     Backing {
         references: Vec<Reference>,
     },
@@ -187,6 +190,7 @@ impl Field {
             },
             Self::Require { .. } => "require",
             Self::Result { .. } => "result",
+            Self::Definitions { .. } => "definitions",
             Self::Backing { .. } => "backing",
             Self::Transfer { .. } => "transfer",
             Self::Proposition { .. } => "proposition",
@@ -301,6 +305,10 @@ pub enum DeclarationKind {
         fields: Vec<Field>,
     },
     Evidence {
+        name: String,
+        fields: Vec<Field>,
+    },
+    Definition {
         name: String,
         fields: Vec<Field>,
     },

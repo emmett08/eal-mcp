@@ -171,6 +171,13 @@ fn evaluate_owned(
     if !result["valid"].as_bool().unwrap() {
         return Ok(result);
     }
+    // Named definitions carry no assessment status and add no support edges.
+    if !program.definitions.is_empty() {
+        result["definitions"] = json!(program.definitions);
+        for (owner, names) in program.definition_references() {
+            result["definition_references"][owner] = json!(names);
+        }
+    }
     for (name, environment) in &program.environments {
         result["environments"][name] =
             assess_environment_with_limits(environment, context, &program.limits)?;

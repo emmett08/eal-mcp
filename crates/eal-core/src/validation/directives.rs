@@ -16,6 +16,7 @@ impl Checker<'_> {
         }
         table!(p.environments, "environment");
         table!(p.tools, "tool");
+        table!(p.definitions, "definition");
         table!(p.evidence, "evidence");
         table!(p.assumptions, "assumption");
         table!(p.reasoning, "reasoning");

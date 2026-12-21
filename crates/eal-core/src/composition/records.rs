@@ -3,6 +3,8 @@ use super::*;
 #[derive(Clone)]
 pub(super) struct Scope {
     pub(super) prefix: String,
+    /// Byte length of the enclosing import or application namespace.
+    pub(super) definition_root_len: usize,
     pub(super) bindings: Bindings,
     pub(super) span: SourceSpan,
     pub(super) pattern: Option<String>,
@@ -17,6 +19,7 @@ impl Scope {
     pub(super) fn root(origin: &str) -> Self {
         Self {
             prefix: String::new(),
+            definition_root_len: 0,
             bindings: Bindings::new(),
             span: SourceSpan::default(),
             pattern: None,
@@ -34,10 +37,11 @@ impl Scope {
 pub(super) enum Entity {
     Environment(s::Environment),
     Tool(s::Tool),
+    Definition(s::Definition),
     Evidence(s::Evidence),
     Assumption(s::Assumption),
     Reasoning(s::Reasoning),
-    Claim(s::Claim),
+    Claim(Box<s::Claim>),
     Argument(s::Argument),
     Objection(s::Objection),
     Pattern(s::Pattern),
@@ -49,6 +53,7 @@ impl Entity {
         match self {
             Self::Environment(_) => "environment",
             Self::Tool(_) => "tool",
+            Self::Definition(_) => "definition",
             Self::Evidence(_) => "evidence",
             Self::Assumption(_) => "assumption",
             Self::Reasoning(_) => "reasoning",
@@ -64,6 +69,7 @@ impl Entity {
         match self {
             Self::Environment(v) => &v.name,
             Self::Tool(v) => &v.name,
+            Self::Definition(v) => &v.name,
             Self::Evidence(v) => &v.name,
             Self::Assumption(v) => &v.name,
             Self::Reasoning(v) => &v.name,
@@ -79,6 +85,7 @@ impl Entity {
         match self {
             Self::Environment(v) => v.name = name,
             Self::Tool(v) => v.name = name,
+            Self::Definition(v) => v.name = name,
             Self::Evidence(v) => v.name = name,
             Self::Assumption(v) => v.name = name,
             Self::Reasoning(v) => v.name = name,
@@ -93,6 +100,16 @@ impl Entity {
     pub(super) fn references(&self) -> Vec<(String, String, bool)> {
         let mut refs = Vec::new();
         let mut add = |name: &str, kind: &str, many| refs.push((name.into(), kind.into(), many));
+        let definitions: &[String] = match self {
+            Self::Definition(v) => &v.definitions,
+            Self::Claim(v) => &v.definitions,
+            Self::Assumption(v) => &v.definitions,
+            Self::Reasoning(v) => &v.definitions,
+            _ => &[],
+        };
+        for name in definitions {
+            add(name, "definition", false);
+        }
         match self {
             Self::Evidence(v) => {
                 if let Some(tool) = &v.tool {

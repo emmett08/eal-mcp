@@ -252,6 +252,10 @@ impl Builder<'_> {
                 name: self.name(value_id)?,
                 fields: self.fields(value_id, "evidenceField", "evidence")?,
             },
+            "definitionDecl" => DeclarationKind::Definition {
+                name: self.name(value_id)?,
+                fields: self.fields(value_id, "definitionField", "definition")?,
+            },
             "assumptionDecl" => DeclarationKind::Assumption {
                 name: self.name(value_id)?,
                 fields: self.fields(value_id, "assumptionField", "assumption")?,

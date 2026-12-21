@@ -50,6 +50,7 @@ pub fn executable_digest(
         "environments",
         "tools",
         "evidence",
+        "definitions",
         "assumptions",
         "reasoning",
         "claims",
@@ -363,6 +364,21 @@ fn direct_syntax(program: &s::Program) -> Result<crate::Program> {
             fields,
         });
     }
+    let add_definitions = |fields: &mut Vec<F>, names: &[String]| {
+        if !names.is_empty() {
+            fields.push(F::Definitions {
+                references: names.to_vec(),
+            });
+        }
+    };
+    for value in program.definitions.values() {
+        let mut fields = vec![text(T::Statement, &value.statement)];
+        add_definitions(&mut fields, &value.definitions);
+        push(D::Definition {
+            name: value.name.clone(),
+            fields,
+        });
+    }
     for value in program.assumptions.values() {
         let mut fields = vec![
             text(T::Statement, &value.statement),
@@ -375,6 +391,7 @@ fn direct_syntax(program: &s::Program) -> Result<crate::Program> {
         if let Some(date) = &value.valid_until {
             fields.push(text(T::ValidUntil, date));
         }
+        add_definitions(&mut fields, &value.definitions);
         push(D::Assumption {
             name: value.name.clone(),
             fields,
@@ -399,6 +416,7 @@ fn direct_syntax(program: &s::Program) -> Result<crate::Program> {
             });
         }
         fields.extend(predicates(&value.predicates));
+        add_definitions(&mut fields, &value.definitions);
         push(D::Reasoning {
             name: value.name.clone(),
             fields,
@@ -428,6 +446,7 @@ fn direct_syntax(program: &s::Program) -> Result<crate::Program> {
                 ],
             });
         }
+        add_definitions(&mut fields, &value.definitions);
         push(D::Claim {
             name: value.name.clone(),
             fields,

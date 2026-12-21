@@ -189,6 +189,7 @@ impl<'a> Lowerer<'a> {
         let records = [
             "environment",
             "tool",
+            "definition",
             "evidence",
             "assumption",
             "reasoning",
@@ -416,6 +417,7 @@ impl<'a> Lowerer<'a> {
                     current.defaults.clear();
                     current.source_file = Some(resolved);
                     self.namespace(&mut current, alias);
+                    current.definition_root_len = current.prefix.len();
                     self.block_at(&imported.declarations, &current, native_depth + 1)?;
                     self.import_stack.pop();
                 }
@@ -608,7 +610,7 @@ impl<'a> Lowerer<'a> {
                 program.argumentation_directives.push(value);
             }
         }
-        let definitions: usize = self.records["pattern"]
+        let pattern_declarations: usize = self.records["pattern"]
             .values()
             .map(|record| {
                 let Entity::Pattern(pattern) = &record.value else {
@@ -623,7 +625,7 @@ impl<'a> Lowerer<'a> {
             .into_iter()
             .sum();
         program.declaration_count = self.records.values().map(IndexMap::len).sum::<usize>()
-            + definitions
+            + pattern_declarations
             + program.argumentation_directives.len();
         program.duplicates = self.duplicates;
         program.locations = self.locations;
@@ -666,6 +668,13 @@ fn entities(program: &s::Program) -> Vec<Entity> {
             .map(Entity::Environment),
     );
     values.extend(program.tools.values().cloned().map(Entity::Tool));
+    values.extend(
+        program
+            .definitions
+            .values()
+            .cloned()
+            .map(Entity::Definition),
+    );
     values.extend(program.evidence.values().cloned().map(Entity::Evidence));
     values.extend(
         program
@@ -675,7 +684,14 @@ fn entities(program: &s::Program) -> Vec<Entity> {
             .map(Entity::Assumption),
     );
     values.extend(program.reasoning.values().cloned().map(Entity::Reasoning));
-    values.extend(program.claims.values().cloned().map(Entity::Claim));
+    values.extend(
+        program
+            .claims
+            .values()
+            .cloned()
+            .map(Box::new)
+            .map(Entity::Claim),
+    );
     values.extend(
         program
             .arguments

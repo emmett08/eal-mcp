@@ -398,4 +398,19 @@ pub trait EALBaseVisitor<'input>:
             self.visit_children(ctx)
         }
 
+	// Visit a parse tree produced by EALParser#definitionDecl.
+	fn visit_definitiondecl(&mut self, ctx: &DefinitionDeclContext<'input>) {
+            self.visit_children(ctx)
+        }
+
+	// Visit a parse tree produced by EALParser#definitionField.
+	fn visit_definitionfield(&mut self, ctx: &DefinitionFieldContext<'input>) {
+            self.visit_children(ctx)
+        }
+
+	// Visit a parse tree produced by EALParser#definitionsField.
+	fn visit_definitionsfield(&mut self, ctx: &DefinitionsFieldContext<'input>) {
+            self.visit_children(ctx)
+        }
+
 }

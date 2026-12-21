@@ -784,6 +784,36 @@ fn enter_lineEnd(&mut self, _ctx: &LineEndContext<'input>) { }
  * @param ctx the parse tree
  */
 fn exit_lineEnd(&mut self, _ctx: &LineEndContext<'input>) { }
+/**
+ * Enter a parse tree produced by {@link EALParser#definitionDecl}.
+ * @param ctx the parse tree
+ */
+fn enter_definitionDecl(&mut self, _ctx: &DefinitionDeclContext<'input>) { }
+/**
+ * Exit a parse tree produced by {@link EALParser#definitionDecl}.
+ * @param ctx the parse tree
+ */
+fn exit_definitionDecl(&mut self, _ctx: &DefinitionDeclContext<'input>) { }
+/**
+ * Enter a parse tree produced by {@link EALParser#definitionField}.
+ * @param ctx the parse tree
+ */
+fn enter_definitionField(&mut self, _ctx: &DefinitionFieldContext<'input>) { }
+/**
+ * Exit a parse tree produced by {@link EALParser#definitionField}.
+ * @param ctx the parse tree
+ */
+fn exit_definitionField(&mut self, _ctx: &DefinitionFieldContext<'input>) { }
+/**
+ * Enter a parse tree produced by {@link EALParser#definitionsField}.
+ * @param ctx the parse tree
+ */
+fn enter_definitionsField(&mut self, _ctx: &DefinitionsFieldContext<'input>) { }
+/**
+ * Exit a parse tree produced by {@link EALParser#definitionsField}.
+ * @param ctx the parse tree
+ */
+fn exit_definitionsField(&mut self, _ctx: &DefinitionsFieldContext<'input>) { }
 
 }
 

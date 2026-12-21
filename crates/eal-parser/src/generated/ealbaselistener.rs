@@ -944,4 +944,40 @@ pub trait EALBaseListener<'input>:
     fn exit_lineend(&mut self, _ctx: &LineEndContext<'input>) {}
 
 
+    /**
+     * Enter a parse tree produced by \{@link EALBaseParser#s}.
+     * @param ctx the parse tree
+     */
+    fn enter_definitiondecl(&mut self, _ctx: &DefinitionDeclContext<'input>) {}
+    /**
+     * Exit a parse tree produced by \{@link  EALBaseParser#s}.
+     * @param ctx the parse tree
+     */
+    fn exit_definitiondecl(&mut self, _ctx: &DefinitionDeclContext<'input>) {}
+
+
+    /**
+     * Enter a parse tree produced by \{@link EALBaseParser#s}.
+     * @param ctx the parse tree
+     */
+    fn enter_definitionfield(&mut self, _ctx: &DefinitionFieldContext<'input>) {}
+    /**
+     * Exit a parse tree produced by \{@link  EALBaseParser#s}.
+     * @param ctx the parse tree
+     */
+    fn exit_definitionfield(&mut self, _ctx: &DefinitionFieldContext<'input>) {}
+
+
+    /**
+     * Enter a parse tree produced by \{@link EALBaseParser#s}.
+     * @param ctx the parse tree
+     */
+    fn enter_definitionsfield(&mut self, _ctx: &DefinitionsFieldContext<'input>) {}
+    /**
+     * Exit a parse tree produced by \{@link  EALBaseParser#s}.
+     * @param ctx the parse tree
+     */
+    fn exit_definitionsfield(&mut self, _ctx: &DefinitionsFieldContext<'input>) {}
+
+
 }

@@ -46,9 +46,19 @@ pub struct Evidence {
     pub bindings: Vec<InputBinding>,
     pub predicates: Vec<Predicate>,
 }
+/// A named stipulation and its direct references to other definitions.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Definition {
+    pub name: String,
+    pub statement: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub definitions: Vec<String>,
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Assumption {
     pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub definitions: Vec<String>,
     pub statement: String,
     pub environment: String,
     pub validation: String,
@@ -65,6 +75,8 @@ pub struct ScopeTransfer {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Reasoning {
     pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub definitions: Vec<String>,
     pub method: String,
     pub rationale: String,
     pub backing: Vec<String>,
@@ -85,6 +97,8 @@ pub struct Proposition {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Claim {
     pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub definitions: Vec<String>,
     pub statement: String,
     pub environment: String,
     pub proposition: Option<Proposition>,
@@ -180,6 +194,8 @@ pub struct Program {
     pub environments: IndexMap<String, Environment>,
     pub tools: IndexMap<String, Tool>,
     pub evidence: IndexMap<String, Evidence>,
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub definitions: IndexMap<String, Definition>,
     pub assumptions: IndexMap<String, Assumption>,
     pub reasoning: IndexMap<String, Reasoning>,
     pub claims: IndexMap<String, Claim>,
@@ -205,6 +221,18 @@ pub struct Program {
 }
 
 impl Program {
+    /// Direct uses of terminology in arguments. Definitions themselves retain
+    /// their own dependencies in the definitions table.
+    pub fn definition_references(&self) -> impl Iterator<Item = (&str, &[String])> {
+        self.claims
+            .values()
+            .map(|v| (&v.name, &v.definitions))
+            .chain(self.assumptions.values().map(|v| (&v.name, &v.definitions)))
+            .chain(self.reasoning.values().map(|v| (&v.name, &v.definitions)))
+            .filter(|(_, names)| !names.is_empty())
+            .map(|(name, names)| (name.as_str(), names.as_slice()))
+    }
+
     pub fn empty(language: String, source_digest: String, limits: ExecutionLimits) -> Self {
         Self {
             language,
@@ -213,6 +241,7 @@ impl Program {
             environments: IndexMap::new(),
             tools: IndexMap::new(),
             evidence: IndexMap::new(),
+            definitions: IndexMap::new(),
             assumptions: IndexMap::new(),
             reasoning: IndexMap::new(),
             claims: IndexMap::new(),

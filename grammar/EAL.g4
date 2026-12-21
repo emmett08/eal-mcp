@@ -6,7 +6,7 @@ declaration
     : contextDecl | moduleDecl | importDecl | environmentDecl | toolDecl
     | evidenceDecl | assumptionDecl | reasoningDecl | claimDecl | argumentDecl
     | objectionDecl | patternDecl | applicationDecl | patternGuard
-    | argumentationDirective
+    | argumentationDirective | definitionDecl
     ;
 moduleDecl : 'module' qualifiedName '{' NL* (declaration NL*)* '}' ;
 importDecl : 'import' STRING 'as' identifier lineEnd ;
@@ -37,14 +37,14 @@ inputBindingField : 'bind' STRING 'from' qualifiedName STRING lineEnd ;
 deriveField : 'derive' expression lineEnd ;
 assumptionDecl : 'assumption' qualifiedName '{' NL* assumptionField* '}' ;
 assumptionField
-    : statementField | environmentField | validateField | validFromField | validUntilField
+    : statementField | definitionsField | environmentField | validateField | validFromField | validUntilField
     ;
 statementField : 'statement' STRING lineEnd ;
 validateField : 'validate' qualifiedName lineEnd ;
 validFromField : 'valid_from' STRING lineEnd ;
 validUntilField : 'valid_until' STRING lineEnd ;
 reasoningDecl : 'reasoning' qualifiedName '{' NL* reasoningField* '}' ;
-reasoningField : methodField | rationaleField | backingField | transferField | predicate ;
+reasoningField : methodField | rationaleField | definitionsField | backingField | transferField | predicate ;
 methodField : 'method' STRING lineEnd ;
 rationaleField : 'rationale' STRING lineEnd ;
 backingField : 'backing' referenceList lineEnd ;
@@ -53,7 +53,7 @@ transferField
       'assuming' qualifiedName 'reviewed' STRING lineEnd
     ;
 claimDecl : 'claim' qualifiedName '{' NL* claimField* '}' ;
-claimField : statementField | environmentField | propositionDecl ;
+claimField : statementField | definitionsField | environmentField | propositionDecl ;
 propositionDecl : 'proposition' '{' NL* propositionField* '}' NL* ;
 propositionField
     : subjectField | quantityField | unitField | scopeField | validFromField
@@ -140,8 +140,17 @@ identifier
     | 'strict' | 'rank' | 'contrary' | 'reviewed' | 'to' | 'context' | 'via'
     | 'module' | 'import' | 'as' | 'transfer' | 'from' | 'assuming'
     | 'derive' | 'bind' | 'decreases' | 'when' | 'else' | 'head' | 'tail' | 'prefer' | 'over'
+    | 'definition' | 'definitions'
     ;
 lineEnd : NL+ | EOF ;
+
+// Definitions describe terminology. Only named declarations may be cited here.
+definitionDecl : 'definition' qualifiedName '{' NL* definitionField* '}' ;
+definitionField : statementField | definitionsField ;
+definitionsField
+    : 'definitions' '[' NL* qualifiedName (',' NL* qualifiedName)* NL* ']' lineEnd
+    ;
+
 ID : [a-zA-Z_] [a-zA-Z_0-9]* ;
 NUMBER : ('0' | [1-9] [0-9]*) ('.' [0-9]+)? ([eE] [+-]? [0-9]+)? ;
 STRING : '"' (ESC | ~["\\\r\n])* '"' ;
