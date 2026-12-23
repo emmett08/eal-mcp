@@ -57,6 +57,37 @@ separate interfaces and tests. Preserve the generated files when a change affect
 only runtime behaviour. A grammar change requires regenerated recognisers and
 checks of the language's intended meaning.
 
+### Check the standalone ETO grammar
+
+The [ETO lexer](../grammar/ETOLexer.g4) and [parser](../grammar/ETOParser.g4)
+recognise extended Toulmin outlines. The entry rule is `document`. The EAL/4
+CLI and MCP server continue to accept EAL/4 programmes. They do not import
+or evaluate outlines.
+
+```text
+C₁ The temperature was below 20 °C at the sampling instant.
+    G₁ The display showed 18 °C.
+    A₁ The measurement error was at most 1 °C in magnitude.
+    W₁ If the display showed that sample, the temperature was at most 19 °C.
+        UC₁ The display may have retained an earlier sample.
+```
+
+A file starts with an unindented `C₁`. Each entry has a role, a positive
+subscript index, one space and a proposition. Each indentation level adds
+four spaces. A terminal group such as `(eal:meter.C1, lean:Meter.bound).`
+exposes machine references separately from prose and manuscript anchors.
+
+Reject errors from both the lexer and parser before consuming a tree. The
+tree preserves source order and indentation. A consumer checks that depth
+increases by at most one, assigns parents and resolves local mentions after
+collecting declarations. It also checks for duplicate labels in a file and
+repeated machine references within one group.
+
+The `--check` command generates temporary Rust and Java recognisers
+with the pinned generator. It runs [synthetic syntax tests](../tests/ETOGrammarTest.java)
+with the Java runtime in the same JAR. This check needs a JDK with `javac`
+(Java 17 or later). Normal Rust builds need no Java toolchain.
+
 ## Installed acceptance
 
 `eal-smoke` consolidates the application, coordination and static consumer checks.
