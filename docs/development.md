@@ -65,26 +65,71 @@ CLI and MCP server continue to accept EAL/4 programmes. They do not import
 or evaluate outlines.
 
 ```text
-C₁ The temperature was below 20 °C at the sampling instant.
-    G₁ The display showed 18 °C.
-    A₁ The measurement error was at most 1 °C in magnitude.
-    W₁ If the display showed that sample, the temperature was at most 19 °C.
+C₁ The temperature was below the limit at the sampling instant.
+    D₁ The limit is 20 °C (def:meter.Limit, eal:meter.Threshold).
+    G₁₂ The display showed 18 °C.
+    A₁ The absolute error is at most 1 °C.
+    W₁ If G₁₂ reports that sample, A₁ bounds the temperature by 19 °C, below the limit (uses:meter.Limit, lean:Meter.bound).
         UC₁ The display may have retained an earlier sample.
 ```
 
-A file starts with an unindented `C₁`. Each entry has a role, a positive
-subscript index, one space and a proposition. Each indentation level adds
-four spaces. A terminal group such as `(eal:meter.C1, lean:Meter.bound).`
-exposes machine references separately from prose and manuscript anchors.
+An outline starts with an unindented `C₁`. The ten roles are `C`, `D`, `A`, `G`,
+`W`, `B`, `Q`, `R`, `UM` and `UC`. Each label takes a positive Unicode subscript
+index without leading zeros. One space separates a label from its proposition.
+Each indentation level adds four spaces. The tree preserves indentation and
+source order. A consumer can assign each entry to the nearest preceding
+entry one level above it.
 
-Reject errors from both the lexer and parser before consuming a tree. The
-tree preserves source order and indentation. A consumer checks that depth
-increases by at most one, assigns parents and resolves local mentions after
-collecting declarations. It also checks for duplicate labels in a file and
-repeated machine references within one group.
+One optional group before the final full stop holds all references in
+source order. A comma and one space separate adjacent references.
+The parser exposes `definitionDeclaration` and `definitionUse` alongside
+the existing `eal:`, `lean:`, `z3:` and `finite:` alternatives. Both new tags
+take a qualified name with a lower-case topic (`[a-z][a-z0-9-]*`) and an ASCII identifier
+(`[A-Za-z_][A-Za-z0-9_]*`) separated by a dot. A phrase such as “two uses:
+testing and repair” remains prose. A space after the colon inside a tag
+is an error.
+
+### Follow ETO references
+
+The [Java example](../examples/eto/ETOReferences.java) separates recognition
+from resolution. `parse` rejects lexer and parser errors. `resolve` accepts
+sources in reading order and returns links with source and destination
+labels, files and lines. Lines and source columns start at one. Given the
+outline above as `meterText`, the two links from the review lead to
+`G₁₂` on line 3 and `D₁` on line 2.
+
+```java
+var meter = new ETOReferences.Source("lab/meter.eto", meterText);
+var review = new ETOReferences.Source("review.eto",
+        "C₁ Meter G12 reports a reading below the limit (uses:meter.Limit).");
+var links = ETOReferences.resolve(List.of(meter, review), Map.of(),
+        Map.of("Meter", meter.file()));
+```
+
+- A `def:` tag declares one name on a D entry. A `uses:` tag on any entry,
+  including another D, must resolve to an earlier owner. Registering owners
+  after checking each group excludes cycles among definitions. Duplicate
+  labels in a file, repeated references in a group, duplicate owners and
+  unresolved targets fail resolution.
+- The second argument supplies previously registered names, for example
+  `Map.of(new ETOReferences.Site("lab/meter.eto", "D1"), "meter.Limit")`.
+  An explicit declaration and a registered name at the same site must agree.
+  A D entry can name at most one local EAL term. That name identifies an
+  encoding. Only a declaration or a register entry establishes ownership.
+- The third argument maps single-word titles or filenames to supplied sources.
+  `Meter G12`, `Meter G₁₂` and `(meter.eto, G12)` can identify the same entry
+  when both names are registered. The qualifier extends across “and” in
+  `Meter G₁₂ and G₁₃`. A filename can also match a source name exactly.
+  An unqualified `G₁₂` looks up a label within its own file, including a
+  later entry. An unqualified `R1` remains prose. The caller supplies the
+  titles that distinguish external citations from local mentions.
+
+These links support source navigation. They create no EAL/4 imports,
+premises or evidence. Checking the external proof targets and manuscript
+anchors remains the responsibility of their respective consumers.
 
 The `--check` command generates temporary Rust and Java recognisers
-with the pinned generator. It runs [synthetic syntax tests](../tests/ETOGrammarTest.java)
+with the pinned generator. It runs [syntax and navigation tests](../tests/ETOGrammarTest.java)
 with the Java runtime in the same JAR. This check needs a JDK with `javac`
 (Java 17 or later). Normal Rust builds need no Java toolchain.
 

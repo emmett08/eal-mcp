@@ -19,14 +19,20 @@ label
 body : proposition annotation? ;
 
 // Parentheses need not balance in prose, e.g. a half-open interval.
-// A reserved machine tag cannot be consumed by a proposition.
+// TOPIC cannot occur in prose. Only an unqualified colon at a word
+// boundary (e.g. "two uses: ...") can take the prose alternative.
 proposition : atom ((SPACE | OTHER_SPACE)? atom)* ;
-atom : WORD | MENTION | ANCHOR_TAG | LPAREN | PUNCT ;
+atom : WORD | MENTION | ASCII_LABEL | FILE_NAME | ANCHOR_TAG | LPAREN | PUNCT
+     | DEF | USES | OTHER_CASE ;
 
+// Preserve order and kind. The consumer checks ownership against the
+// enclosing label, repeated references and resolution across outlines.
 annotation : SPACE LPAREN reference (COMMA reference)* CLOSE ;
 reference
     : EAL    TOPIC DOT NAME    # ealReference
     | Z3     TOPIC DOT NAME    # z3Reference
     | FINITE TOPIC DOT NAME    # finiteReference
     | LEAN   NAME (DOT NAME)+  # leanReference
+    | DEF    TOPIC DOT NAME    # definitionDeclaration
+    | USES   TOPIC DOT NAME    # definitionUse
     ;

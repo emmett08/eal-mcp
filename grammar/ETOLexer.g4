@@ -3,6 +3,7 @@
 lexer grammar ETOLexer;
 
 fragment POSITIVE : [₁-₉] [₀-₉]* ;
+fragment ROLE : 'UC' | 'UM' | [ACDWGBQR] ;
 
 LEVEL       : '    ' ;
 ROOT        : 'C₁'          -> mode(SEPARATOR) ;
@@ -27,7 +28,12 @@ EOL : '\r'? '\n' -> mode(DEFAULT_MODE) ;
 // "deal:" and "δG₁". MENTION wins ties for "G₁" and "G₁a". Only its initial
 // role and subscript digits participate in local name lookup.
 fragment LETTER_OR_NUMBER : [\p{L}\p{N}_] ;
-MENTION : ('UC' | 'UM' | [ACDWGBQR]) [₀-₉] LETTER_OR_NUMBER* ;
+MENTION : ROLE [₀-₉] LETTER_OR_NUMBER* ;
+// A plain number can also identify a component (R1). Only a consumer
+// with a known outline qualifier can interpret this as a citation.
+ASCII_LABEL : ROLE [1-9] [0-9]* ;
+// A filename citation such as "(meter.eto, A7)" stays in the proposition.
+FILE_NAME : ([A-Za-z0-9_-]+ '.')+ 'eto' ;
 // The manuscript key stays in prose. Consuming it here would hide a local
 // mention or a reserved tag after the colon or a hyphen.
 ANCHOR_TAG : 'fig:' | 'tab:' | 'th:' | 'fitm:' | 'robust:' | 'example:' ;
@@ -35,6 +41,16 @@ EAL     : 'eal:'    -> mode(PROJECT) ;
 Z3      : 'z3:'     -> mode(PROJECT) ;
 FINITE  : 'finite:' -> mode(PROJECT) ;
 LEAN    : 'lean:'   -> mode(SYMBOL) ;
+DEF     : 'def:'    -> mode(PROJECT) ;
+USES    : 'uses:'   -> mode(PROJECT) ;
+
+// Outside a group, "two uses: one ..." is prose. Inside a group a
+// misspelt or incomplete binding must never fall back to prose.
+fragment BINDING : [dD][eE][fF] | [uU][sS][eE][sS] ;
+OTHER_CASE : BINDING ':' -> mode(PROJECT) ;
+INVALID_BINDING
+    : [(,] HORIZONTAL* BINDING (HORIZONTAL+ ':' | ':' (HORIZONTAL | [\r\n] | EOF))
+    ;
 WORD    : LETTER_OR_NUMBER+ ;
 
 LPAREN  : '(' ;
@@ -48,6 +64,10 @@ PUNCT   : ~[\u0000-\u0020\u007F-\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205
 
 mode PROJECT;
 TOPIC   : [a-z] [a-z0-9-]* -> mode(SYMBOL) ;
+// A space or line end after a prose colon preserves the original boundary.
+AFTER_SPACE : SPACE -> type(SPACE), mode(PROSE) ;
+AFTER_OTHER : OTHER_SPACE -> type(OTHER_SPACE), mode(PROSE) ;
+AFTER_EOL   : EOL -> type(EOL), mode(DEFAULT_MODE) ;
 
 mode SYMBOL;
 NAME    : [A-Za-z_] [A-Za-z0-9_]* ;
