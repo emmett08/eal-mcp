@@ -17,8 +17,9 @@ Use `eal --help` for complete arguments. Common configuration is
 `--workspace DIR`, `--registry TOML`, `--database SQLITE`, `--limits TOML` and
 `--methods builtin|engineering|aspic|all`. Registry, database and executable
 locations are trusted operator choices. These `eal` file commands require source
-and context files inside the workspace. Runtime imports resolve from the workspace
-root, including when the primary file is in a subdirectory. The package form of
+and context files inside the workspace. The first import resolves beside the
+registry when configured and from the workspace root otherwise.
+[Nested imports](runtime.md#import-roots) resolve beside the importing module. The package form of
 `eal-host run` reads its explicitly selected primary source and context files
 separately, as explained in [runtime ownership](runtime.md#choose-the-execution-boundary).
 

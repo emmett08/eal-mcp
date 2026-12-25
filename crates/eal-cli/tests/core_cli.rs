@@ -249,3 +249,30 @@ fn import_symlinks_cannot_escape_the_selected_workspace() {
     assert_eq!(invalid.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("escapes"));
 }
+
+#[test]
+fn file_mode_starts_at_the_source_and_keeps_nested_imports_inside_the_workspace() {
+    let workspace = Workspace::new();
+    for name in ["chapter", "shared"] {
+        std::fs::create_dir(workspace.0.join(name)).unwrap();
+    }
+    workspace.write(
+        "shared/terms.eal",
+        "language \"EAL/4\"\nenvironment lab {\n  require true\n}\n",
+    );
+    workspace.write(
+        "shared/library.eal",
+        "language \"EAL/4\"\nimport \"terms.eal\" as terms\n",
+    );
+    let source = "language \"EAL/4\"\nimport \"../shared/library.eal\" as lib\n";
+    workspace.write("chapter/main.eal", source);
+    let compiled = output_json(&workspace.run(&["compile", "chapter/main.eal"]));
+    assert_eq!(
+        compiled["source_files"]["lib.terms.lab"],
+        "shared/terms.eal"
+    );
+    workspace.write("chapter/main.eal", &source.replace("../", "../../"));
+    let failed = workspace.run(&["compile", "chapter/main.eal"]);
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("IMPORT_PATH"));
+}

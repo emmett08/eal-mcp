@@ -16,16 +16,11 @@ Use `eal-host run` for an executable package, or the staged `eal` operations in
 inspection. The development driver `eal-runtime` uses the same bootstrap and
 runtime service.
 
-The production `eal` file commands resolve source and context files inside their
-workspace. Service imports also resolve from the workspace root, including when
-the primary file is in a subdirectory. In contrast, `eal-host run` reads its
-explicit package source and context paths before sending their values to MCP.
-Those primary files can live outside the run-store workspace. Imported modules
-still need to be available under the service workspace.
-
-The pure `eal-core` file-mode driver supplies the source file's origin to its
-composition API. Manifest, database and executable locations remain operator
-configuration on these entry points.
+The production `eal` file commands read primary source and context files
+inside the workspace. `eal-host run` reads the primary source and context
+before passing their contents to MCP. Those files may live outside the run
+store. [Import roots](#import-roots) depend on the entry point and registry.
+The operator selects the manifest, database and executable locations.
 
 The runtime resolves `eal-process-supervisor` and `eal-method-worker` beside its
 own executable. Operator options `--supervisor` and `--method-worker` select
@@ -37,6 +32,42 @@ Invalid validation and failed observations have distinct diagnostics from invali
 commands. Incomplete computation supplies no accepted or negative conclusion.
 The [application guide](applications.md#cli-operations) gives command exit status
 and result interpretation.
+
+## Import roots
+
+The import root bounds the files a programme can load. Use relative POSIX
+paths to regular `.eal` files. The first import starts at the location below.
+
+| Entry point | Starting directory for imports in the primary source |
+| --- | --- |
+| `eal` or MCP without a registry | Workspace root |
+| `eal --registry FILE` or MCP with a registry | Parent of the canonical registry file |
+| `eal-host run --tools FILE` | Parent of the canonical tools manifest, passed as the registry |
+| `eal-core` with a source file | Directory of that file, bounded by the workspace |
+
+The production service receives the primary source as text, even for a CLI
+file in a subdirectory. In every case, a nested import starts beside the
+module containing it. A parent component (`..`) can move up within the
+import root. An absolute path or an attempt to leave that root fails.
+The resolver uses one root per invocation. An absent file there does not
+trigger a search of other directories.
+
+For example, put `tools.toml` and `main.eal` in a package directory. In
+`main.eal`, write `import "knowledge/recovery.eal" as Recovery`. Within
+`knowledge/recovery.eal`, use `import "terms.eal" as Terms` to load
+`knowledge/terms.eal`. Keeping the entry point beside the manifest allows
+both commands below to use the same import strings.
+
+```sh
+eal --workspace package --registry package/tools.toml validate main.eal
+eal-core --workspace package validate main.eal
+```
+
+An import introduces a namespace. Apply a parameterised pattern and bind
+the particular claim needed by the consuming argument. Each premise still
+needs support in the assessment. Include all nested modules and their
+operator-approved tool bindings when moving a package. Changing import
+paths can change the source digest even when the same arguments result.
 
 ## Bind a collector to an evidence request
 
