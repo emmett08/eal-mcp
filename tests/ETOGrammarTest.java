@@ -14,6 +14,7 @@ public final class ETOGrammarTest {
 
     public static void main(String[] args) {
         checkSubscripts();
+        checkManuscriptAnchors();
         checkBindings();
         checkNavigation();
         parse("C₁ x");
@@ -53,6 +54,7 @@ public final class ETOGrammarTest {
                 "C₁ x\n    X₁ y", "C₁ x\n    G1 y", "C₁ x\n    A₀ y", "C₁ x\n    UC₀₁ y",
                 "C₁  x", "C₁ ", "C₁ x ", "C₁ x\ty", "C₁ x\n\n", "C₁ x\ntrailing",
                 "C₁ x (lean:Only).", "C₁ x (eal:a.1b).", "C₁ x (z3:t.c,finite:t.f).",
+                "C₁ x (eal:t.C, bib:Manual).", "C₁ x (footnote:sample, lean:A.B).",
                 "C₁ x (lean:A.B)", "C₁ x (finite:t.check). More.",
                 "C₁ x (uses:Key).", "C₁ x (uses:project.1).", "C₁ x (def:A.B).",
                 "C₁ x (uses:p.δ).", "C₁ x (uses:p.Q₁).", "C₁ x (uses:p.Q.extra).",
@@ -88,6 +90,21 @@ public final class ETOGrammarTest {
         }
     }
 
+    private static void checkManuscriptAnchors() {
+        String text = "The display held the last reading "
+                + "(footnote:hold-time, bib:Meter_2024, footnote:sample-age, bib:Lab-7, fig:meter)";
+        var tree = parse("C₁ Compare myfootnote:x and δbib:y.\n    G₁ " + text + " (eal:meter.G1).");
+        var body = tree.entry(0).body();
+        var tags = body.proposition().atom().stream()
+                .filter(atom -> atom.ANCHOR_TAG() != null).map(atom -> atom.getText()).toList();
+        if (tree.root().body().proposition().atom().stream().anyMatch(a -> a.ANCHOR_TAG() != null)
+                || !tags.equals(List.of("footnote:", "bib:", "footnote:", "bib:", "fig:"))
+                || !body.proposition().getText().equals(text)
+                || !body.annotation().getText().equals(" (eal:meter.G1).")) {
+            throw new AssertionError("Unexpected manuscript anchors " + tags);
+        }
+    }
+
     private static void checkBindings() {
         String text = "The relay has two uses: sensing and switching (fig:relay)";
         var tree = parse("""
@@ -120,8 +137,8 @@ public final class ETOGrammarTest {
         var trip = new ETOReferences.Source("trip.eto", """
                 C₁ By Meter G12 and G₁₃ the test uses R1 (uses:rig.Sample).
                     G₁₂ The relay responds to the reading (meter.eto, G12).
-                    UC₁₀ Check G₁₂ and UM₂a (uses:rig.Range).
-                        UM₂ The contact may stick.
+                    UC₁₀ Check G₁₂ and UM₂a (footnote:range, footnote:contact) (uses:rig.Range).
+                        UM₂ The contact may stick (bib:RelayManual, bib:LabReport).
                 """);
         var range = new ETOReferences.Site(meter.file(), "D2");
         var links = ETOReferences.resolve(List.of(meter, trip), Map.of(range, "rig.Range"),

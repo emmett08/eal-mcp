@@ -70,7 +70,7 @@ C₁ The temperature was below the limit at the sampling instant.
     G₁₂ The display showed 18 °C.
     A₁ The absolute error is at most 1 °C.
     W₁ If G₁₂ reports that sample, A₁ bounds the temperature by 19 °C, below the limit (uses:meter.Limit, lean:Meter.bound).
-        UC₁ The display may have retained an earlier sample.
+        UC₁ The display may have retained an earlier sample (footnote:hold-time, footnote:sample-age, bib:MeterManual, bib:LabReport).
 ```
 
 An outline starts with an unindented `C₁`. The ten roles are `C`, `D`, `A`, `G`,
@@ -80,10 +80,19 @@ Each indentation level adds four spaces. The tree preserves indentation and
 source order. A consumer can assign each entry to the nearest preceding
 entry one level above it.
 
-One optional group before the final full stop holds all references in
-source order. A comma and one space separate adjacent references.
+Each proposition can contain any number of footnotes and bibliography
+references in any order. Repeat `footnote:` for each note and `bib:` for
+each source. The parser preserves their order on the line. As with `fig:`,
+the lexer recognises each prefix as `ANCHOR_TAG` and leaves the key in the prose.
+Authors provide the footnote text and bibliography entries separately.
+The manuscript tools are responsible for resolving the keys.
+
+Machine references and definition bindings share one optional group before
+the final full stop. Place manuscript anchors before this group, for example
+`(bib:MeterManual, bib:LabReport) (eal:meter.G12).`
+A comma and one space separate adjacent references in the final group.
 The parser exposes `definitionDeclaration` and `definitionUse` alongside
-the existing `eal:`, `lean:`, `z3:` and `finite:` alternatives. Both new tags
+the `eal:`, `lean:`, `z3:` and `finite:` alternatives. Both `def:` and `uses:`
 take a qualified name with a lower-case topic (`[a-z][a-z0-9-]*`) and an ASCII identifier
 (`[A-Za-z_][A-Za-z0-9_]*`) separated by a dot. A phrase such as “two uses:
 testing and repair” remains prose. A space after the colon inside a tag

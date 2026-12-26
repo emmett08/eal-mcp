@@ -36,7 +36,10 @@ ASCII_LABEL : ROLE [1-9] [0-9]* ;
 FILE_NAME : ([A-Za-z0-9_-]+ '.')+ 'eto' ;
 // The manuscript key stays in prose. Consuming it here would hide a local
 // mention or a reserved tag after the colon or a hyphen.
-ANCHOR_TAG : 'fig:' | 'tab:' | 'th:' | 'fitm:' | 'robust:' | 'example:' ;
+ANCHOR_TAG
+    : 'fig:' | 'tab:' | 'th:' | 'fitm:' | 'robust:' | 'example:'
+    | 'footnote:' | 'bib:'
+    ;
 EAL     : 'eal:'    -> mode(PROJECT) ;
 Z3      : 'z3:'     -> mode(PROJECT) ;
 FINITE  : 'finite:' -> mode(PROJECT) ;
