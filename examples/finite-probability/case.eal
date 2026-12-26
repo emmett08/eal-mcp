@@ -2,7 +2,7 @@ language "EAL/4"
 environment mathematical {
  require true
 }
-reasoning exact {
+reasoning exact : probabilistic {
  method "finite_probability/1"
  rationale "Enumerate the exact finite distribution defined in this query. This establishes a model consequence; the probabilities are stipulations and no physical power supply or pgmpy execution is asserted."
 }

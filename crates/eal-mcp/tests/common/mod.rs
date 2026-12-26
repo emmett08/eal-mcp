@@ -41,6 +41,11 @@ pub fn assert_inventory(actual: Value, registered: bool) {
     for tool in tools {
         assert_eq!(tool["inputSchema"]["type"], "object");
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+        if tool["name"] == "eal_describe" {
+            let description = tool["description"].as_str().unwrap();
+            assert!(description.contains("reasoning modes"));
+            assert!(description.contains("objection roles"));
+        }
         if tool["name"] == "eal_suggest_revisions" {
             assert_eq!(tool["annotations"]["readOnlyHint"], true);
             assert_eq!(tool["annotations"]["openWorldHint"], false);

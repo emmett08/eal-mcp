@@ -83,8 +83,8 @@ evidence fault {
  bind "/result" from measured "/challenge"
  require active == true
 }
-objection applicability_challenge = [evidence fault] -x> assumption applicable
-reasoning deductive_method {
+objection applicability_challenge : underminer = [evidence fault] -x> assumption applicable
+reasoning deductive_method : deductive {
  method "deductive/1"
  rationale "The named bounded method computes this explicitly scoped result under the supplied synthetic applicability condition."
 }
@@ -103,7 +103,7 @@ claim deductive_claim {
  }
 }
 argument deductive_argument = [premises inductive_claim, causal_claim, assumptions applicable] via deductive_method => deductive_claim
-reasoning inductive_method {
+reasoning inductive_method : inductive {
  method "inductive/1"
  rationale "The named bounded method computes this explicitly scoped result under the supplied synthetic applicability condition."
 }
@@ -122,7 +122,7 @@ claim inductive_claim {
  }
 }
 argument inductive_argument = [evidence inductive_input, assumptions applicable] via inductive_method => inductive_claim binding inductive_input
-reasoning abductive_method {
+reasoning abductive_method : abductive {
  method "abductive/1"
  rationale "The named bounded method computes this explicitly scoped result under the supplied synthetic applicability condition."
 }
@@ -141,7 +141,7 @@ claim abductive_claim {
  }
 }
 argument abductive_argument = [evidence abductive_input, assumptions applicable] via abductive_method => abductive_claim binding abductive_input
-reasoning causal_method {
+reasoning causal_method : causal {
  method "causal/1"
  rationale "The named bounded method computes this explicitly scoped result under the supplied synthetic applicability condition."
 }
@@ -160,7 +160,7 @@ claim causal_claim {
  }
 }
 argument causal_argument = [evidence causal_input, assumptions applicable] via causal_method => causal_claim binding causal_input
-reasoning counterfactual_method {
+reasoning counterfactual_method : counterfactual {
  method "counterfactual/1"
  rationale "The named bounded method computes this explicitly scoped result under the supplied synthetic applicability condition."
 }
@@ -179,7 +179,7 @@ claim counterfactual_claim {
  }
 }
 argument counterfactual_argument = [evidence counterfactual_input, assumptions applicable] via counterfactual_method => counterfactual_claim binding counterfactual_input
-reasoning analogical_method {
+reasoning analogical_method : analogical {
  method "analogical/1"
  rationale "The named bounded method computes this explicitly scoped result under the supplied synthetic applicability condition."
 }
@@ -213,7 +213,7 @@ evidence practical_review {
  require count(reasons) > 0
  require count(provenance.options) == 2
 }
-reasoning practical_method {
+reasoning practical_method : practical {
  method "structured/1"
  rationale "The identified synthetic reviewer recommends B for the explicit capacity constraint and minimum-cost objective; this is scoped judgement, not a universal practical reasoner."
 }

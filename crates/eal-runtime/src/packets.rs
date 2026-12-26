@@ -288,6 +288,22 @@ impl AssessmentPacketBuilder {
             "arguments",
             &mut omitted,
         )?;
+        // A packet carries argument routes, so attach only their declared modes.
+        for (id, route) in packet["arguments"]
+            .as_object_mut()
+            .expect("constructed map")
+        {
+            if let Some(mode) = arguments[id]["dependencies"]["reasoning"]
+                .as_str()
+                .and_then(|name| reasoning.get(name))
+                .and_then(|warrant| warrant.get("mode"))
+            {
+                if !shape::valid_mode(mode, &route["method_result"]["method"]) {
+                    return Err("Invalid reasoning mode for the assessed method".into());
+                }
+                route["reasoning_mode"] = mode.clone();
+            }
+        }
         let mut sorted_objections: Vec<_> = reached.objections.into_iter().collect();
         sorted_objections.sort_by_key(|id| {
             (

@@ -39,7 +39,12 @@ impl Case {
     }
 
     fn send(&self, mut request: Value) -> Value {
-        if request.get("source").is_none() {
+        if request.get("source").is_none()
+            && request["operation"]
+                .as_str()
+                .and_then(eal_mcp::operations::operation_fields)
+                .is_some_and(|fields| fields.required.contains(&"source"))
+        {
             request["source"] = json!(SOURCE);
         }
         let mut child = Command::new(env!("CARGO_BIN_EXE_eal-host"))
@@ -503,4 +508,111 @@ context environment incident, max_age 3600, kind sample {{
         check(&with_test("lower > 0.8"))["evidence_coverage"],
         "covered"
     );
+}
+
+#[test]
+fn authored_classifications_survive_operator_discovery_and_stored_assessment() {
+    let case = Case::new("classifications");
+    let guide = case.call(json!({"operation":"describe"}));
+    assert_eq!(guide["languages"], json!(["EAL/4"]));
+    assert_eq!(
+        guide["reasoning_modes"]["values"],
+        json!(eal_core::ReasoningMode::ALL)
+    );
+    assert_eq!(
+        guide["objection_roles"]["values"],
+        json!(eal_core::ObjectionRole::ALL)
+    );
+    assert_eq!(
+        guide["reasoning_modes"]["method_constraints"]["finite_probability/1"],
+        "probabilistic"
+    );
+    assert!(
+        guide["reasoning_modes"]["method_constraints"]
+            .get("structured/1")
+            .is_none()
+    );
+    assert_eq!(
+        guide["objection_roles"]["target_kinds"]["rebuttal"],
+        json!(["claim"])
+    );
+
+    let source = SOURCE
+        .replace(
+            "reasoning reproduce_delay {",
+            "reasoning reproduce_delay : abductive {",
+        )
+        .replace(
+            "reasoning trace_selection {",
+            "reasoning trace_selection : causal {",
+        )
+        .replace("objection bypass =", "objection bypass : undercutter =");
+    let formatted = case.call(json!({"operation":"format","source":source}));
+    let text = formatted["source"].as_str().unwrap();
+    assert!(text.contains("reasoning reproduce_delay : abductive"));
+    assert!(text.contains("objection bypass : undercutter"));
+    for (invalid, code) in [
+        (
+            source.replace(": undercutter", ": rebuttal"),
+            "objection_role_target",
+        ),
+        (
+            source.replacen("structured/1", "inductive/1", 1),
+            "reasoning_mode_mismatch",
+        ),
+        (
+            source.replace(": abductive", ": guessing"),
+            "UNKNOWN_REASONING_MODE",
+        ),
+        (
+            source.replace(": undercutter", ": challenge"),
+            "UNKNOWN_OBJECTION_ROLE",
+        ),
+    ] {
+        let errors = case.call(json!({"operation":"validate","source":invalid}));
+        assert_eq!(errors["valid"], false);
+        assert!(
+            errors["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["code"] == code && d["span"]["line"].is_number()),
+            "{errors}"
+        );
+    }
+    let plan = case.call(json!({"operation":"plan","source":source,"claim":"diagnosis"}));
+    let original = case.call(json!({"operation":"plan","claim":"diagnosis"}));
+    assert!(original.get("reasoning_modes").is_none());
+    assert!(original.get("objection_roles").is_none());
+    assert_eq!(plan["dependencies"], original["dependencies"]);
+    assert_eq!(
+        plan["reasoning_modes"],
+        json!({"reproduce_delay":"abductive"})
+    );
+    assert_eq!(plan["objection_roles"], json!({"bypass":"undercutter"}));
+
+    let result = case.call(
+        json!({"operation":"execute","source":source,"context":{},"claim":"diagnosis","now":NOW}),
+    );
+    let assessment = &result["assessment"];
+    let id = &assessment["assessment_id"];
+    assert_eq!(
+        assessment["reasoning"]["reproduce_delay"]["mode"],
+        "abductive"
+    );
+    assert_eq!(assessment["objections"]["bypass"]["role"], "undercutter");
+    let review = case.call(json!({"operation":"review_discovery","assessment_id":id,
+        "source":source,"claim":"diagnosis","required_evidence":["override"]}));
+    assert_eq!(review["reasoning"]["reproduce_delay"]["mode"], "abductive");
+    assert_eq!(review["objections"]["bypass"]["role"], "undercutter");
+    let packet = case.call(json!({"operation":"packet","assessment_id":id,"claim":"diagnosis"}));
+    let route = &packet["arguments"]["reproduce"];
+    assert_eq!(route["reasoning_mode"], "abductive");
+    assert_eq!(route["method_result"]["method"], "structured/1");
+    assert_eq!(
+        route["method_result"]["outputs"]["mechanically_proved"],
+        false
+    );
+    assert_eq!(packet["objections"]["bypass"]["role"], "undercutter");
+    assert_eq!(packet["objections"]["bypass"]["status"], "inactive");
 }

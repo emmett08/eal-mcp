@@ -321,7 +321,10 @@ fn objections<'a>(
         }
     }
     for (id, o) in entries(&review["objections"]) {
-        let observed = json!({"status":o["status"],"target_kind":o["target_kind"],"target":o["target"],"example_gap":witness.get(id)});
+        let mut observed = json!({"status":o["status"],"target_kind":o["target_kind"],"target":o["target"],"example_gap":witness.get(id)});
+        if let Some(role) = o.get("role") {
+            observed["role"] = role.clone();
+        }
         if o["status"] == "inactive" && witness.contains_key(id) {
             out.push(2, Finding {
                 rule: "inactive_objection_gap",

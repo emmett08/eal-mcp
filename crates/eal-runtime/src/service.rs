@@ -9,8 +9,8 @@ use crate::{
     scheduler::CollectionScheduler, store::RunStore,
 };
 use eal_core::{
-    ExecutionLimits, composition, evaluation, methods::MethodRegistry, planning::EvidencePlanner,
-    semantic::Program, semantic_format, validation,
+    CoreError, ExecutionLimits, composition, evaluation, methods::MethodRegistry,
+    planning::EvidencePlanner, semantic::Program, semantic_format, validation,
 };
 pub use revisions::{DEFAULT_MAX_SUGGESTIONS, MAX_SUGGESTIONS};
 use serde_json::{Value, json};
@@ -193,16 +193,34 @@ impl ReasoningService {
         String::from_utf8(bytes).map_err(|e| e.to_string())
     }
 
-    pub fn parse(&self, source: &str) -> Result<Program, String> {
+    fn compile_source(&self, source: &str) -> Result<Program, CoreError> {
         let resolver = |relative: &str| self.parse_resolver(relative);
         composition::compile(source, Some(&resolver), "", self.limits.clone())
-            .map_err(|e| e.to_string())
+    }
+
+    pub fn parse(&self, source: &str) -> Result<Program, String> {
+        self.compile_source(source).map_err(|e| e.to_string())
     }
 
     pub fn validate(&self, source: &str) -> Value {
-        match self.parse(source) {
-            Err(message) => {
-                json!({"valid":false,"diagnostics":[{"code":"syntax","message":message}]})
+        match self.compile_source(source) {
+            Err(CoreError::Structure {
+                code: code @ ("UNKNOWN_REASONING_MODE" | "UNKNOWN_OBJECTION_ROLE"),
+                message,
+                span,
+            }) => {
+                let diagnostic = eal_core::semantic::Diagnostic {
+                    code: code.into(),
+                    message,
+                    declaration: None,
+                    span: Some(span),
+                    expected: None,
+                    actual: None,
+                };
+                json!({"valid":false,"diagnostics":[diagnostic]})
+            }
+            Err(error) => {
+                json!({"valid":false,"diagnostics":[{"code":"syntax","message":error.to_string()}]})
             }
             Ok(program) => {
                 let diagnostics = validation::validate(&program, &self.methods);
@@ -225,7 +243,7 @@ impl ReasoningService {
         let program = self.parse(source)?;
         let plan = EvidencePlanner::new_with_registry(&program, &self.methods)?.plan(claim)?;
         let closure = &plan.closure;
-        Ok(json!({"claim":claim,"source_digest":program.source_digest,
+        let mut result = json!({"claim":claim,"source_digest":program.source_digest,
             "method_registry_fingerprint":self.methods.fingerprint(),
             "evidence_ids":plan.evidence_ids(),"estimated_calls":plan.estimated_calls(),"calls":plan.calls,
             "dependencies":{
@@ -233,7 +251,14 @@ impl ReasoningService {
                 "arguments":program.arguments.keys().filter(|n|closure.arguments.contains(*n)).collect::<Vec<_>>(),
                 "reasoning":program.reasoning.keys().filter(|n|closure.reasoning.contains(*n)).collect::<Vec<_>>(),
                 "assumptions":program.assumptions.keys().filter(|n|closure.assumptions.contains(*n)).collect::<Vec<_>>(),
-                "objections":program.objections.keys().filter(|n|closure.objections.contains(*n)).collect::<Vec<_>>()}}))
+                "objections":program.objections.keys().filter(|n|closure.objections.contains(*n)).collect::<Vec<_>>()}});
+        if !plan.reasoning_modes.is_empty() {
+            result["reasoning_modes"] = json!(plan.reasoning_modes);
+        }
+        if !plan.objection_roles.is_empty() {
+            result["objection_roles"] = json!(plan.objection_roles);
+        }
+        Ok(result)
     }
 
     pub(crate) fn runtime(&self) -> Result<EvidenceRuntime, String> {
