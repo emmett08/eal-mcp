@@ -476,3 +476,78 @@ fn runtime_limits_remain_bounded_and_relative_to_the_workspace() {
             .contains("budget")
     );
 }
+
+#[test]
+fn registry_selects_one_import_root_and_nested_modules_keep_their_origin() {
+    let run = Workspace::new();
+    let package = Workspace::new();
+    for dir in [&run, &package] {
+        std::fs::create_dir(dir.0.join("shared")).unwrap();
+    }
+    std::fs::create_dir(run.0.join("chapter")).unwrap();
+    let source = r#"language "EAL/4"
+import "shared/earlier.eal" as Earlier
+reasoning step {
+  method "structured/1"
+  rationale "The same observation is available to this decision."
+}
+claim later {
+  environment Earlier.tests.lab
+  definitions [Earlier.tests.Domain]
+  statement "The reading determines the decision."
+}
+argument reuse = [premises Earlier.previous] via step => later
+"#;
+    run.write("chapter/main.eal", source);
+    let module = r#"language "EAL/4"
+import "terms.eal" as tests
+claim previous {
+  environment tests.lab
+  definitions [tests.Domain]
+  statement "The reading determines the required action."
+}
+"#;
+    let terms = r#"language "EAL/4"
+environment lab {
+  require true
+}
+definition Domain {
+  statement "The domain consists of the admitted observations."
+}
+"#;
+    let invoke = |registry: bool, operation: &str| {
+        let eal = Path::new(env!("CARGO_BIN_EXE_eal"));
+        let mut cmd = Command::new(eal);
+        cmd.arg("--workspace").arg(&run.0);
+        if registry {
+            cmd.arg("--registry").arg(package.0.join("tools.toml"));
+        }
+        cmd.args([operation, "chapter/main.eal"]);
+        if operation == "reason" {
+            cmd.args(["--context", "{}"]);
+        }
+        cmd.output().unwrap()
+    };
+    run.write("shared/earlier.eal", module);
+    run.write("shared/terms.eal", terms);
+    assert_eq!(value(invoke(false, "validate"), 0)["valid"], true);
+    // A valid workspace module cannot fill a missing registry dependency.
+    assert_eq!(value(invoke(true, "validate"), 1)["valid"], false);
+    package.write("shared/earlier.eal", module);
+    package.write("terms.eal", terms);
+    assert_eq!(value(invoke(true, "validate"), 1)["valid"], false);
+    package.write("shared/terms.eal", terms);
+    let report = value(invoke(true, "reason"), 0);
+    assert!(report["definitions"]["Earlier.tests.Domain"].is_object());
+    for name in ["Earlier.previous", "later"] {
+        assert_eq!(report["claims"][name]["status"], "unsupported");
+    }
+    run.write("chapter/main.eal", &source.replace("shared/", "../shared/"));
+    let failed = value(invoke(true, "validate"), 1);
+    assert!(
+        failed["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("IMPORT_PATH")
+    );
+}

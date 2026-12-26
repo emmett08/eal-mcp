@@ -45,9 +45,10 @@ language "EAL/4"
 ```
 
 The host reads its explicitly selected primary source and context files outside
-the run store when needed. Imported modules resolve under the runtime workspace,
-so a deployment with imports must make them available there. Relative tool files
-continue to resolve beside the manifest.
+the run store when needed. The host passes the canonical tools manifest
+as the service registry. Put imported modules under its parent directory.
+The [import rules](runtime.md#import-roots) also cover nested imports and
+a separate run workspace. Relative tool files resolve beside the manifest.
 
 Every imported module declares the same EAL/4 language. Older source versions,
 undeclared references, conflicting destinations and acquisition cycles are
