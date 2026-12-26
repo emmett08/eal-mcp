@@ -70,7 +70,7 @@ C₁ The temperature was below the limit at the sampling instant.
     G₁₂ The display showed 18 °C.
     A₁ The absolute error is at most 1 °C.
     W₁ If G₁₂ reports that sample, A₁ bounds the temperature by 19 °C, below the limit (uses:meter.Limit, lean:Meter.bound).
-        UC₁ The display may have retained an earlier sample (footnote:hold-time, bib:MeterManual).
+        UC₁ The display may have retained an earlier sample (footnote:hold-time, footnote:sample-age, bib:MeterManual, bib:LabReport).
 ```
 
 An outline starts with an unindented `C₁`. The ten roles are `C`, `D`, `A`, `G`,
@@ -80,10 +80,10 @@ Each indentation level adds four spaces. The tree preserves indentation and
 source order. A consumer can assign each entry to the nearest preceding
 entry one level above it.
 
-Manuscript anchors belong in the proposition they annotate. Use
-`footnote:hold-time` to refer to a footnote and `bib:MeterManual` to cite a
-bibliography entry. Repeat `bib:` for each source. As with `fig:`, the lexer
-recognises the prefix as `ANCHOR_TAG` and leaves the key in the prose.
+Each proposition can contain any number of footnotes and bibliography
+references in any order. Repeat `footnote:` for each note and `bib:` for
+each source. The parser preserves their order on the line. As with `fig:`,
+the lexer recognises each prefix as `ANCHOR_TAG` and leaves the key in the prose.
 Authors provide the footnote text and bibliography entries separately.
 The manuscript tools are responsible for resolving the keys.
 

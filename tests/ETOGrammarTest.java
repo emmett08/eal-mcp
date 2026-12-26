@@ -92,13 +92,13 @@ public final class ETOGrammarTest {
 
     private static void checkManuscriptAnchors() {
         String text = "The display held the last reading "
-                + "(footnote:hold-time, bib:Meter_2024, bib:Lab-7, fig:meter)";
+                + "(footnote:hold-time, bib:Meter_2024, footnote:sample-age, bib:Lab-7, fig:meter)";
         var tree = parse("C₁ Compare myfootnote:x and δbib:y.\n    G₁ " + text + " (eal:meter.G1).");
         var body = tree.entry(0).body();
         var tags = body.proposition().atom().stream()
                 .filter(atom -> atom.ANCHOR_TAG() != null).map(atom -> atom.getText()).toList();
         if (tree.root().body().proposition().atom().stream().anyMatch(a -> a.ANCHOR_TAG() != null)
-                || !tags.equals(List.of("footnote:", "bib:", "bib:", "fig:"))
+                || !tags.equals(List.of("footnote:", "bib:", "footnote:", "bib:", "fig:"))
                 || !body.proposition().getText().equals(text)
                 || !body.annotation().getText().equals(" (eal:meter.G1).")) {
             throw new AssertionError("Unexpected manuscript anchors " + tags);
@@ -137,8 +137,8 @@ public final class ETOGrammarTest {
         var trip = new ETOReferences.Source("trip.eto", """
                 C₁ By Meter G12 and G₁₃ the test uses R1 (uses:rig.Sample).
                     G₁₂ The relay responds to the reading (meter.eto, G12).
-                    UC₁₀ Check G₁₂ and UM₂a (footnote:range) (uses:rig.Range).
-                        UM₂ The contact may stick (bib:RelayManual).
+                    UC₁₀ Check G₁₂ and UM₂a (footnote:range, footnote:contact) (uses:rig.Range).
+                        UM₂ The contact may stick (bib:RelayManual, bib:LabReport).
                 """);
         var range = new ETOReferences.Site(meter.file(), "D2");
         var links = ETOReferences.resolve(List.of(meter, trip), Map.of(range, "rig.Range"),
