@@ -59,6 +59,9 @@ pub(crate) fn construct(
         nodes[format!("objection:{name}")] =
             json!({"usable":local,"premises":distinct(&objection.premises)});
         result["objections"][name] = json!({"status":"inactive","reasons":objection.evidence.iter().map(|e|format!("Objection evidence {} is {}",name_repr(e),status(result,"evidence",e))).collect::<Vec<_>>(),"target_kind":objection.target_kind,"target":objection.target,"environment":environment,"evidence":objection.evidence,"premises":objection.premises,"source_usable":possible});
+        if let Some(role) = objection.role {
+            result["objections"][name]["role"] = json!(role);
+        }
     }
     let mut attacks = BTreeSet::new();
     let dependency_edges: usize = nodes

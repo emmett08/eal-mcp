@@ -43,7 +43,7 @@ statementField : 'statement' STRING lineEnd ;
 validateField : 'validate' qualifiedName lineEnd ;
 validFromField : 'valid_from' STRING lineEnd ;
 validUntilField : 'valid_until' STRING lineEnd ;
-reasoningDecl : 'reasoning' qualifiedName '{' NL* reasoningField* '}' ;
+reasoningDecl : 'reasoning' qualifiedName annotation? '{' NL* reasoningField* '}' ;
 reasoningField : methodField | rationaleField | definitionsField | backingField | transferField | predicate ;
 methodField : 'method' STRING lineEnd ;
 rationaleField : 'rationale' STRING lineEnd ;
@@ -97,7 +97,7 @@ patternGuard
       (NL* 'else' '{' NL* (declaration NL*)* '}')?
     ;
 objectionDecl
-    : 'objection' qualifiedName '=' NL* objectionSupport NL* '-x>' NL*
+    : 'objection' qualifiedName annotation? '=' NL* objectionSupport NL* '-x>' NL*
       targetKind reference lineEnd
     ;
 objectionSupport : '[' NL* (objectionGroup (',' NL* objectionGroup)*)? NL* ']' ;
@@ -150,6 +150,9 @@ definitionField : statementField | definitionsField ;
 definitionsField
     : 'definitions' '[' NL* qualifiedName (',' NL* qualifiedName)* NL* ']' lineEnd
     ;
+
+// Lowering checks each annotation against its declaration's vocabulary.
+annotation : ':' identifier ;
 
 ID : [a-zA-Z_] [a-zA-Z_0-9]* ;
 NUMBER : ('0' | [1-9] [0-9]*) ('.' [0-9]+)? ([eE] [+-]? [0-9]+)? ;

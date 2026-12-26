@@ -980,4 +980,16 @@ pub trait EALBaseListener<'input>:
     fn exit_definitionsfield(&mut self, _ctx: &DefinitionsFieldContext<'input>) {}
 
 
+    /**
+     * Enter a parse tree produced by \{@link EALBaseParser#s}.
+     * @param ctx the parse tree
+     */
+    fn enter_annotation(&mut self, _ctx: &AnnotationContext<'input>) {}
+    /**
+     * Exit a parse tree produced by \{@link  EALBaseParser#s}.
+     * @param ctx the parse tree
+     */
+    fn exit_annotation(&mut self, _ctx: &AnnotationContext<'input>) {}
+
+
 }

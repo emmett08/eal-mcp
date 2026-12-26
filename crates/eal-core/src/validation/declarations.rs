@@ -199,6 +199,7 @@ impl Checker<'_> {
                         checker.acquisition_bindings();
                         checker.assumptions();
                         checker.reasoning_and_claims();
+                        checker.objection_roles();
                         self.problems
                             .extend(checker.problems.into_iter().map(|mut diagnostic| {
                                 diagnostic.message =

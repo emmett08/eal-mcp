@@ -814,6 +814,16 @@ fn enter_definitionsField(&mut self, _ctx: &DefinitionsFieldContext<'input>) { }
  * @param ctx the parse tree
  */
 fn exit_definitionsField(&mut self, _ctx: &DefinitionsFieldContext<'input>) { }
+/**
+ * Enter a parse tree produced by {@link EALParser#annotation}.
+ * @param ctx the parse tree
+ */
+fn enter_annotation(&mut self, _ctx: &AnnotationContext<'input>) { }
+/**
+ * Exit a parse tree produced by {@link EALParser#annotation}.
+ * @param ctx the parse tree
+ */
+fn exit_annotation(&mut self, _ctx: &AnnotationContext<'input>) { }
 
 }
 

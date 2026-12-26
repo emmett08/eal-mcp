@@ -41,6 +41,11 @@ impl Translation<'_> {
             let rule_id = symbol("r", name);
             let applicability = symbol("x", &rule_id);
             mapping["arguments"][name] = json!({"rule_id":rule_id,"applicability_atom":if strict{Value::Null}else{json!(applicability)},"conclusion_atom":claims[argument.conclusion.as_str()],"conclusion":argument.conclusion,"antecedents":antecedents,"emitted":eligible,"reasoning":argument.reasoning,"rationale":method.rationale,"rule_kind":if strict{"strict"}else{"defeasible"},"strict_annotation":annotated("strict",name)?,"rank":if strict{Value::Null}else{json!(rank(name))},"rank_annotation":annotated("rank",name)?,"origin":argument.origin,"span":location(program,name)});
+            // The declared mode describes the warrant. Only a reviewed directive
+            // can make this rule strict.
+            if let Some(mode) = method.mode {
+                mapping["arguments"][name]["reasoning_mode"] = json!(mode);
+            }
             let computation = &assessment["arguments"][name]["reasoning_result"];
             mapping["arguments"][name]["computation"] = json!({
                 "method": computation["method"],
@@ -127,6 +132,10 @@ impl Translation<'_> {
                 }
             }
             mapping["objections"][name] = json!({"atom":objections[name],"rule_id":rule_id,"applicability_atom":applicability,"target_kind":objection.target_kind,"target":objection.target,"targets":targets.iter().map(|(kind,name)|json!({"kind":kind,"name":name})).collect::<Vec<_>>(),"antecedents":antecedents,"rank":rank(name),"rank_annotation":annotated("rank",name)?,"emitted":eligible,"span":location(program,name)});
+            // Preserve the author's role independently of the solver's defeat kind.
+            if let Some(role) = objection.role {
+                mapping["objections"][name]["role"] = json!(role);
+            }
             if eligible {
                 let mut actual = antecedents;
                 if actual.is_empty() {

@@ -80,6 +80,7 @@ pub fn validate(program: &Program, registry: &MethodRegistry) -> Vec<Diagnostic>
     checker.reasoning_and_claims();
     checker.arguments();
     checker.objections();
+    checker.objection_roles();
     checker.directives();
     checker.pattern_metadata();
     checker.dependencies();

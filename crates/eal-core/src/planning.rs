@@ -48,6 +48,10 @@ pub struct EvidencePlan {
     pub claim: String,
     pub closure: ClaimClosure,
     pub calls: Vec<PlannedCall>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub reasoning_modes: BTreeMap<String, crate::ReasoningMode>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub objection_roles: BTreeMap<String, crate::ObjectionRole>,
 }
 impl EvidencePlan {
     pub fn evidence_ids(&self) -> Vec<String> {
@@ -229,6 +233,24 @@ impl<'a> EvidencePlanner<'a> {
             .collect();
         Ok(EvidencePlan {
             claim: target.into(),
+            reasoning_modes: closure
+                .reasoning
+                .iter()
+                .filter_map(|name| {
+                    self.program.reasoning[name]
+                        .mode
+                        .map(|mode| (name.clone(), mode))
+                })
+                .collect(),
+            objection_roles: closure
+                .objections
+                .iter()
+                .filter_map(|name| {
+                    self.program.objections[name]
+                        .role
+                        .map(|role| (name.clone(), role))
+                })
+                .collect(),
             closure,
             calls,
         })

@@ -413,4 +413,9 @@ pub trait EALBaseVisitor<'input>:
             self.visit_children(ctx)
         }
 
+	// Visit a parse tree produced by EALParser#annotation.
+	fn visit_annotation(&mut self, ctx: &AnnotationContext<'input>) {
+            self.visit_children(ctx)
+        }
+
 }

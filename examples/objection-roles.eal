@@ -1,0 +1,55 @@
+// Synthetic gauge records. Each value is stipulated for this example.
+language "EAL/4"
+environment bench {
+  require true
+}
+context environment bench, kind calculation, max_age 60 {
+  evidence G1 {
+    derive record
+    input {"record":{"indicated_mm":12}}
+    require indicated_mm == 12
+  }
+  evidence B127 {
+    derive record
+    input {"record":{"maximum_gauge_error_mm":2}}
+    require maximum_gauge_error_mm <= 2
+  }
+  evidence G5 {
+    derive record
+    input {"record":{"certificate_valid":true}}
+    require certificate_valid == true
+  }
+  evidence G2 {
+    derive record
+    input {"record":{"certificate_withdrawn":true}}
+    require certificate_withdrawn == true
+  }
+  evidence G3 {
+    derive record
+    input {"record":{"fixture_offset_mm":3}}
+    require fixture_offset_mm > 2
+  }
+  evidence G4 {
+    derive record
+    input {"record":{"reference_length_mm":9}}
+    require reference_length_mm < 10
+  }
+}
+assumption A1 {
+  statement "The gauge has a valid calibration certificate."
+  environment bench
+  validate G5
+}
+reasoning W124 : deductive {
+  method "structured/1"
+  rationale "If the gauge bound covers the whole measurement, 12 mm indicated less at most 2 mm of positive error gives a lower bound of 10 mm."
+  backing [B127]
+}
+claim C1 {
+  statement "The part is at least 10 mm long."
+  environment bench
+}
+argument ARG1 = [evidence G1, assumptions A1] via W124 => C1
+objection UM1 : underminer = [evidence G2] -x> assumption A1
+objection UC1 : undercutter = [evidence G3] -x> reasoning W124
+objection R1 : rebuttal = [evidence G4] -x> claim C1

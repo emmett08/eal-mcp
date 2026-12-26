@@ -75,6 +75,8 @@ pub struct ScopeTransfer {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Reasoning {
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<crate::ReasoningMode>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub definitions: Vec<String>,
     pub method: String,
@@ -159,6 +161,8 @@ pub struct Application {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Objection {
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<crate::ObjectionRole>,
     pub target_kind: String,
     pub target: String,
     pub evidence: Vec<String>,

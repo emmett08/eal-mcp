@@ -1,6 +1,10 @@
 //! Conservative source manifest for transitive core semantics used by ASPIC.
 pub(super) const SOURCES: &[(&str, &str)] = &[
     (
+        "eal-core/annotations.rs",
+        include_str!("../../../eal-core/src/annotations.rs"),
+    ),
+    (
         "eal-core/ast.rs",
         include_str!("../../../eal-core/src/ast.rs"),
     ),

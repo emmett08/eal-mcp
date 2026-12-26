@@ -15,7 +15,7 @@ const USAGE: &str = "usage: eal-core [--workspace DIR] [--limits FILE] [--method
       [--semantics grounded|preferred|stable] [--query-mode credulous|sceptical]\n\
       [--preference minimum_rank|last_link_rank|last_link_partial]\n\
     export-aspic RESULT              Recompute and emit checked aspic-view/3 JSON\n\
-    describe                        Describe pure method and quantity contracts\n\
+    describe                        Describe annotations, methods and quantity contracts\n\
 SOURCE may be - for standard input. Limits use a TOML [limits] table.\n\
 All file inputs and trusted imports stay within the selected workspace.";
 

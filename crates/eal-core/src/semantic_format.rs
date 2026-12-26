@@ -419,6 +419,7 @@ fn direct_syntax(program: &s::Program) -> Result<crate::Program> {
         add_definitions(&mut fields, &value.definitions);
         push(D::Reasoning {
             name: value.name.clone(),
+            mode: value.mode,
             fields,
         });
     }
@@ -495,6 +496,7 @@ fn direct_syntax(program: &s::Program) -> Result<crate::Program> {
         };
         push(D::Objection {
             name: value.name.clone(),
+            role: value.role,
             support: support(&value.evidence, &[], &value.premises),
             target_kind,
             target: R::Name(value.target.clone()),

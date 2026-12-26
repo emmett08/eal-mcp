@@ -276,3 +276,39 @@ fn file_mode_starts_at_the_source_and_keeps_nested_imports_inside_the_workspace(
     assert!(!failed.status.success());
     assert!(String::from_utf8_lossy(&failed.stderr).contains("IMPORT_PATH"));
 }
+
+#[test]
+fn annotation_discovery_and_planning_preserve_source_anchors() {
+    let workspace = Workspace::new();
+    let source = include_str!("../../../examples/objection-roles.eal");
+    workspace.write("roles.eal", source);
+    let guide = output_json(&workspace.run(&["describe"]));
+    assert_eq!(guide["language"], "EAL/4");
+    assert_eq!(
+        guide["reasoning_modes"]["method_constraints"]["counterfactual/1"],
+        "counterfactual"
+    );
+    assert_eq!(
+        guide["objection_roles"]["target_kinds"]["undercutter"],
+        json!(["reasoning", "argument"])
+    );
+    let plan = output_json(&workspace.run(&["plan", "roles.eal", "--claim", "C1"]));
+    assert_eq!(plan["reasoning_modes"], json!({"W124": "deductive"}));
+    assert_eq!(
+        plan["objection_roles"],
+        json!({
+            "UM1":"underminer", "UC1":"undercutter", "R1":"rebuttal"
+        })
+    );
+    let formatted = workspace.run(&["format", "roles.eal"]);
+    assert!(formatted.status.success());
+    workspace.write(
+        "formatted.eal",
+        &String::from_utf8(formatted.stdout).unwrap(),
+    );
+    let compiled = output_json(&workspace.run(&["compile", "formatted.eal"]));
+    assert_eq!(compiled["reasoning"]["W124"]["mode"], "deductive");
+    assert_eq!(compiled["reasoning"]["W124"]["method"], "structured/1");
+    assert_eq!(compiled["objections"]["R1"]["role"], "rebuttal");
+    assert_eq!(compiled["objections"]["UC1"]["target"], "W124");
+}
