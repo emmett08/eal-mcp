@@ -247,12 +247,17 @@ pub(super) fn objection(
     item: &Map<String, Value>,
     omitted: &mut Map<String, Value>,
 ) -> Result<Value, String> {
-    Ok(
-        json!({"status": state(item.get("status"), &["active", "undecided", "defeated", "inactive"])?,
+    let mut result = json!({"status": state(item.get("status"), &["active", "undecided", "defeated", "inactive"])?,
         "target_kind": bounded(item.get("target_kind")),
         "target": item.get("target").filter(|v| v.is_string()).map(identifier).transpose()?,
-        "attackers": counted_prefix(ids(item.get("attackers"), true)?, 16, omitted, "objection_attackers"), "premises": counted_prefix(ids(item.get("premises"), false)?, 16, omitted, "objection_premises")}),
-    )
+        "attackers": counted_prefix(ids(item.get("attackers"), true)?, 16, omitted, "objection_attackers"), "premises": counted_prefix(ids(item.get("premises"), false)?, 16, omitted, "objection_premises")});
+    if let Some(role) = item.get("role") {
+        if !super::shape::valid_role(role, &result["target_kind"]) {
+            return Err("Invalid objection role for the assessed target".into());
+        }
+        result["role"] = role.clone();
+    }
+    Ok(result)
 }
 pub(super) fn assumption(item: &Map<String, Value>) -> Result<Value, String> {
     let mut result = json!({"status": state(item.get("status"), CLAIM_STATES)?,

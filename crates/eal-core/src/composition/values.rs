@@ -305,6 +305,7 @@ pub(super) fn entity(
         }
         DeclarationKind::Reasoning {
             name,
+            mode,
             fields: values,
         } => {
             let f = fields(values.as_slice(), "reasoning");
@@ -328,6 +329,7 @@ pub(super) fn entity(
             };
             Entity::Reasoning(s::Reasoning {
                 name: name.clone(),
+                mode: *mode,
                 method: f.text("method")?,
                 rationale: f.text("rationale")?,
                 definitions: f.definitions(),
@@ -378,6 +380,7 @@ pub(super) fn entity(
         }),
         DeclarationKind::Objection {
             name,
+            role,
             support,
             target_kind,
             target,
@@ -390,6 +393,7 @@ pub(super) fn entity(
             };
             Entity::Objection(s::Objection {
                 name: name.clone(),
+                role: *role,
                 target_kind: match target_kind {
                     crate::TargetKind::Claim => "claim",
                     crate::TargetKind::Reasoning => "reasoning",
@@ -536,6 +540,7 @@ pub fn pattern_metadata(
                 | DeclarationKind::Evidence { .. }
                 | DeclarationKind::Assumption { .. }
                 | DeclarationKind::Reasoning { .. }
+                | DeclarationKind::Objection { role: Some(_), .. }
                 | DeclarationKind::Claim { .. } => {
                     let value = entity(declaration, defaults)?;
                     let name = value.name().to_owned();

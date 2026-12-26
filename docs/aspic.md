@@ -123,6 +123,14 @@ routes in scope. Substituting one declaration for the other can change the
 outcome. The reviewer must justify the target, the direction of conflict,
 the warrant and any claim that a step is strict.
 
+The compiler preserves optional [EAL/4 annotations](language-v4.md#reasoning-modes-and-objection-roles)
+in `source_map.arguments.<id>.reasoning_mode` and
+`source_map.objections.<id>.role`. Read `formal.defeats[].kind` for the
+computed kind of a successful defeat. For example, an authored `rebuttal`
+targeting a claim can yield an undercut of its supporting rule. A reviewed
+contrary and an argument for the opposing claim can yield a formal rebut.
+The annotations leave the theory and the `aspic-view/3` format unchanged.
+
 ### Which priorities affected the comparison?
 
 Suppose two instruments supply observations `first` and `second`. Two

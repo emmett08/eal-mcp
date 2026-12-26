@@ -494,6 +494,12 @@ pub trait EALVisitor<'input>: ParseTreeVisitor<'input,EALParserContextType>{
 	 */
 	fn visit_definitionsField(&mut self, ctx: &DefinitionsFieldContext<'input>) { self.visit_children(ctx) }
 
+	/**
+	 * Visit a parse tree produced by {@link EALParser#annotation}.
+	 * @param ctx the parse tree
+	 */
+	fn visit_annotation(&mut self, ctx: &AnnotationContext<'input>) { self.visit_children(ctx) }
+
 }
 
 pub trait EALVisitorCompat<'input>:ParseTreeVisitorCompat<'input, Node= EALParserContextType>{
@@ -1145,6 +1151,14 @@ pub trait EALVisitorCompat<'input>:ParseTreeVisitorCompat<'input, Node= EALParse
 			self.visit_children(ctx)
 		}
 
+	/**
+	 * Visit a parse tree produced by {@link EALParser#annotation}.
+	 * @param ctx the parse tree
+	 */
+		fn visit_annotation(&mut self, ctx: &AnnotationContext<'input>) -> Self::Return {
+			self.visit_children(ctx)
+		}
+
 }
 
 impl<'input,T> EALVisitor<'input> for T
@@ -1553,6 +1567,11 @@ where
 
 	fn visit_definitionsField(&mut self, ctx: &DefinitionsFieldContext<'input>){
 		let result = <Self as EALVisitorCompat>::visit_definitionsField(self, ctx);
+        *<Self as ParseTreeVisitorCompat>::temp_result(self) = result;
+	}
+
+	fn visit_annotation(&mut self, ctx: &AnnotationContext<'input>){
+		let result = <Self as EALVisitorCompat>::visit_annotation(self, ctx);
         *<Self as ParseTreeVisitorCompat>::temp_result(self) = result;
 	}
 

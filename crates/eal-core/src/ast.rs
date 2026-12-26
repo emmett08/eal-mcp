@@ -318,6 +318,8 @@ pub enum DeclarationKind {
     },
     Reasoning {
         name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<crate::ReasoningMode>,
         fields: Vec<Field>,
     },
     Claim {
@@ -347,6 +349,8 @@ pub enum DeclarationKind {
     },
     Objection {
         name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        role: Option<crate::ObjectionRole>,
         support: Vec<SupportGroup>,
         target_kind: TargetKind,
         target: Reference,

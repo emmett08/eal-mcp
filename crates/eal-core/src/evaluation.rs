@@ -298,6 +298,9 @@ fn assess_local_declarations(
             "unsupported"
         };
         result["reasoning"][name] = json!({"status":state,"reasons":reasons,"rationale":reasoning.rationale,"backing":reasoning.backing,"method":reasoning.method});
+        if let Some(mode) = reasoning.mode {
+            result["reasoning"][name]["mode"] = json!(mode);
+        }
     }
     Ok(())
 }

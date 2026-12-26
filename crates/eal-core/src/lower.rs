@@ -176,6 +176,21 @@ impl Builder<'_> {
         Ok(self.text(self.child(id, "qualifiedName")?))
     }
 
+    fn annotation<T: std::str::FromStr<Err = String>>(
+        &self,
+        id: NodeId,
+        code: &'static str,
+    ) -> Result<Option<T>> {
+        let Some(&annotation) = self.children(id, "annotation").first() else {
+            return Ok(None);
+        };
+        let value = self.child(annotation, "identifier")?;
+        self.text(value)
+            .parse()
+            .map(Some)
+            .map_err(|message| self.error(value, code, message))
+    }
+
     fn block(&mut self, id: NodeId) -> Result<Vec<Declaration>> {
         self.children(id, "declaration")
             .into_iter()
@@ -262,6 +277,7 @@ impl Builder<'_> {
             },
             "reasoningDecl" => DeclarationKind::Reasoning {
                 name: self.name(value_id)?,
+                mode: self.annotation(value_id, "UNKNOWN_REASONING_MODE")?,
                 fields: self.fields(value_id, "reasoningField", "reasoning")?,
             },
             "claimDecl" => DeclarationKind::Claim {
@@ -377,6 +393,7 @@ impl Builder<'_> {
                 };
                 DeclarationKind::Objection {
                     name: self.name(value_id)?,
+                    role: self.annotation(value_id, "UNKNOWN_OBJECTION_ROLE")?,
                     support: self
                         .groups(self.child(value_id, "objectionSupport")?, "objectionGroup")?,
                     target_kind,

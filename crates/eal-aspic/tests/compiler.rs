@@ -570,3 +570,111 @@ fn definitions_preserve_the_theory_with_and_without_evidence() {
         annotated["records"] = json!({});
     }
 }
+
+// The setting recorded at startup and the switch reading concern the same run.
+// Refresh the observation identities for each revision of the source.
+fn switch_position(mode: &str, challenge: &str) -> Value {
+    let source = format!(
+        r#"language "EAL/4"
+environment lab {{
+ require true
+}}
+tool reader {{
+ version "1"
+}}
+context environment lab, kind test, max_age 60 {{
+ evidence G1 {{
+  tool reader
+  input {{"source":"startup"}}
+  require on == true
+ }}
+ evidence G2 {{
+  tool reader
+  input {{"source":"switch"}}
+  require on == false
+ }}
+ assumption A1 {{
+  statement "The switch stayed on throughout the run."
+  validate G1
+ }}
+ reasoning W1{mode} {{
+  method "structured/1"
+  rationale "A setting that persists throughout the run holds at the end."
+ }}
+ claim C1 {{
+  statement "The switch was on at the end."
+ }}
+ argument ARG1 = [assumptions A1] via W1 => C1
+ {challenge}
+}}
+"#
+    );
+    let context = json!({});
+    let records = json!({
+        "G1": native_case::observation(&source, "G1", &context, json!({"on":true})),
+        "G2": native_case::observation(&source, "G2", &context, json!({"on":false}))
+    });
+    compile_eal_aspic(
+        &source,
+        &records,
+        CompileOptions::new("C1", native_case::NOW, &context),
+    )
+    .unwrap()
+    .to_dict()
+    .unwrap()
+}
+
+#[test]
+fn authored_roles_and_modes_preserve_defeasible_rules_and_attack_witnesses() {
+    // Deliberately mismatched prefixes exercise the independence of identifiers.
+    for (id, role, target) in [
+        ("R1", "underminer", "assumption A1"),
+        ("UC1", "undercutter", "reasoning W1"),
+        ("challenge", "undercutter", "argument ARG1"),
+        ("UM1", "rebuttal", "claim C1"),
+    ] {
+        let generic = switch_position("", &format!("objection {id} = [evidence G2] -x> {target}"));
+        let annotated = switch_position(
+            " : deductive",
+            &format!("objection {id} : {role} = [evidence G2] -x> {target}"),
+        );
+        let old = &generic["source_map"];
+        assert!(old["arguments"]["ARG1"].get("reasoning_mode").is_none());
+        assert!(old["objections"][id].get("role").is_none());
+        let map = &annotated["source_map"];
+        assert_eq!(map["objections"][id]["role"], role);
+        let route = &map["arguments"]["ARG1"];
+        assert_eq!(route["reasoning_mode"], "deductive");
+        assert_eq!(route["computation"]["method"], "structured/1");
+        assert_eq!(route["rule_kind"], "defeasible");
+        for key in ["theory", "formal", "routes", "authored_claim_status"] {
+            assert_eq!(annotated[key], generic[key], "{role}: {key}");
+        }
+        assert_eq!(annotated["authored_claim_status"], "contested");
+        assert_eq!(annotated["formal"]["query_status"], "rejected");
+        let defeats = annotated["formal"]["defeats"].as_array().unwrap();
+        assert!(!defeats.is_empty());
+        assert!(defeats.iter().all(|w| w["kind"] == "undercut"));
+    }
+}
+
+#[test]
+fn reviewed_contrary_generates_a_rebut_without_an_authored_objection() {
+    let result = switch_position(
+        " : deductive",
+        r#"claim C2 {
+  statement "The switch was off at the end."
+ }
+ reasoning W2 {
+  method "structured/1"
+  rationale "The final reading reports the switch position."
+ }
+ argument ARG2 = [evidence G2] via W2 => C2
+ contrary C2 to C1 reviewed "One binary switch at the same instant.""#,
+    );
+    assert_eq!(result["authored_claim_status"], "supported");
+    assert_eq!(result["formal"]["query_status"], "rejected");
+    let defeats = result["formal"]["defeats"].as_array().unwrap();
+    assert_eq!(defeats.len(), 1);
+    assert_eq!(defeats[0]["kind"], "rebut");
+}

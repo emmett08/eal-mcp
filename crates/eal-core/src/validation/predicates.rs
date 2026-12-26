@@ -92,6 +92,18 @@ impl Checker<'_> {
                 self.detail("unknown_method",format!("Unknown registered reasoning method {}; use an installed versioned identifier",repr(&value.method)),Some(&value.name),Some("registered versioned method identifier".into()),Some(value.method.clone()));
             }
             if let Some(contract) = contract {
+                if let (Some(mode), Some(required)) =
+                    (value.mode, crate::ReasoningMode::for_method(&value.method))
+                    && mode != required
+                {
+                    self.detail(
+                        "reasoning_mode_mismatch",
+                        format!("Method {} checks the {required} step. Use the matching mode or separate the inference into another warrant.", value.method),
+                        Some(&value.name),
+                        Some(required.to_string()),
+                        Some(mode.to_string()),
+                    );
+                }
                 for predicate in &value.predicates {
                     if let Some(expression) = &predicate.expression {
                         for message in expression_errors_with_limits(

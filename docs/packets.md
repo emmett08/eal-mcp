@@ -15,6 +15,13 @@ claims, alternative arguments, assumptions, objections, backing and evidence
 within declared bounds. A formal result does not by itself verify that the
 statement accurately describes the proposition.
 
+When a source declares [reasoning modes or objection roles](language-v4.md#reasoning-modes-and-objection-roles),
+a retained argument includes `reasoning_mode` from its warrant and a retained
+objection includes `role`. A consumer can read these fields alongside the
+method result, target and status. Absence leaves the classification unspecified.
+A role on a premise claim is checked against the full programme during validation.
+A bounded packet can omit the route that uses that premise.
+
 A claim can face an objection even when nobody has supplied an argument
 for it. The builder follows objections to every premise it reaches, including
 premises used by an objection. It also follows replies. Each traversal visits

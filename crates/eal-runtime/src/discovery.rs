@@ -30,6 +30,11 @@ pub fn describe_language(registry: &MethodRegistry) -> Result<Value, String> {
     ]);
     guide["method_registry_fingerprint"] = json!(registry.fingerprint());
     guide["typed_bindings"] = propositions::describe_bindings(registry);
+    let mut annotations = eal_core::describe_annotations(registry);
+    for key in ["reasoning_modes", "objection_roles"] {
+        annotations[key]["meaning"] = guide[key]["meaning"].take();
+        guide[key] = annotations[key].take();
+    }
     guide["native_capabilities"] = json!({"language_reference":true,"authored_assessment":true,"registered_assessment":true,
         "mcp_transport_admission":"selected by the installed server and its operator configuration"});
     eal_core::canonical::canonical_json_bytes(&guide, &ExecutionLimits::default())?;

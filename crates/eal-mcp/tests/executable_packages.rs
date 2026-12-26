@@ -104,6 +104,10 @@ fn immutable_finite_model_runs_through_host_without_acquired_observations() {
         );
         assert_eq!(result["collection"]["records"], serde_json::json!({}));
         assert_eq!(result["assessment"]["evidence"], serde_json::json!({}));
+        assert_eq!(
+            result["assessment"]["reasoning"]["exact"]["mode"],
+            "probabilistic"
+        );
         let computation = &result["assessment"]["arguments"]["proof"]["reasoning_result"];
         assert_eq!(computation["input_origin"], "authored_program");
         assert_eq!(
@@ -202,6 +206,45 @@ fn altered_audit_output_fails_independent_eal_check() {
 }
 
 #[test]
+fn declared_roles_survive_execution_and_only_supported_challenges_are_active() {
+    let source = include_str!("../../../examples/objection-roles.eal");
+    let package = Package::copy("finite-inventory");
+    let path = package.package.join("case.eal");
+    std::fs::write(package.package.join("tools.toml"), "[tools]\n").unwrap();
+    std::fs::write(&path, source).unwrap();
+    let contested = package.run("C1");
+    let assessment = &contested["assessment"];
+    assert_eq!(assessment["claims"]["C1"]["status"], "contested");
+    assert_eq!(assessment["reasoning"]["W124"]["mode"], "deductive");
+    assert_eq!(assessment["reasoning"]["W124"]["method"], "structured/1");
+    for (id, role) in [
+        ("UM1", "underminer"),
+        ("UC1", "undercutter"),
+        ("R1", "rebuttal"),
+    ] {
+        assert_eq!(assessment["objections"][id]["role"], role);
+        assert_eq!(assessment["objections"][id]["status"], "active");
+    }
+
+    // Change just the stipulated records and keep every challenge in the source.
+    let corrected = source
+        .replace(
+            r#""certificate_withdrawn":true"#,
+            r#""certificate_withdrawn":false"#,
+        )
+        .replace(r#""fixture_offset_mm":3"#, r#""fixture_offset_mm":0"#)
+        .replace(r#""reference_length_mm":9"#, r#""reference_length_mm":11"#);
+    std::fs::write(path, corrected).unwrap();
+    let reassessed = package.run("C1");
+    let assessment = &reassessed["assessment"];
+    assert_eq!(assessment["claims"]["C1"]["status"], "supported");
+    assert_eq!(assessment["claims"]["C1"]["prose_verified"], false);
+    for id in ["UM1", "UC1", "R1"] {
+        assert_eq!(assessment["objections"][id]["status"], "inactive");
+    }
+}
+
+#[test]
 fn seven_modes_share_one_acquired_observation_and_compute_expected_values() {
     let package = Package::copy("reasoning-modes");
     let result = package.run("all_modes");
@@ -215,6 +258,10 @@ fn seven_modes_share_one_acquired_observation_and_compute_expected_values() {
         "practical",
     ] {
         assert_eq!(
+            result["assessment"]["reasoning"][format!("{mode}_method")]["mode"],
+            mode
+        );
+        assert_eq!(
             result["assessment"]["claims"][format!("{mode}_claim")]["status"],
             "supported",
             "{mode}: {result}"
@@ -223,6 +270,19 @@ fn seven_modes_share_one_acquired_observation_and_compute_expected_values() {
     assert_eq!(
         result["assessment"]["claims"]["all_modes"]["status"],
         "supported"
+    );
+    assert_eq!(
+        result["assessment"]["objections"]["applicability_challenge"]["role"],
+        "underminer"
+    );
+    assert_eq!(
+        result["assessment"]["reasoning"]["practical_method"]["method"],
+        "structured/1"
+    );
+    assert!(
+        result["assessment"]["reasoning"]["composition"]
+            .get("mode")
+            .is_none()
     );
     let arguments = &result["assessment"]["arguments"];
     assert_eq!(

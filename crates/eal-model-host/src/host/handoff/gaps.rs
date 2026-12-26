@@ -146,7 +146,7 @@ fn project(group: &str, row: &Value, affected: bool, missing_provenance: bool) -
             "other_predicate_count",
         ],
         "assumptions" => &["status", "time_status", "validation"],
-        "reasoning" => &["method", "backing"],
+        "reasoning" => &["method", "mode", "backing"],
         "arguments" => &[
             "status",
             "method_status",
@@ -160,7 +160,14 @@ fn project(group: &str, row: &Value, affected: bool, missing_provenance: bool) -
             "reasoning",
             "conclusion",
         ],
-        "objections" => &["status", "target_kind", "target", "evidence", "premises"],
+        "objections" => &[
+            "status",
+            "role",
+            "target_kind",
+            "target",
+            "evidence",
+            "premises",
+        ],
         "claims" => return json!(row.as_str()),
         _ => unreachable!(),
     };
@@ -302,14 +309,14 @@ mod tests {
                 "negative":{"tool":"counter","requirements":"not_met"}
             },
             "assumptions":{"applicable":{"validation":"derived"}},
-            "reasoning":{"infer":{"backing":["missing"]}},
+            "reasoning":{"infer":{"mode":"abductive","backing":["missing"]}},
             "arguments":{
                 "rival":{"assumptions":["applicable"],"conclusion":"bypass"},
                 "cause":{"reasoning":"infer","conclusion":"diagnosis"},
                 "patch":{"premises":["diagnosis"],"conclusion":"repair"}
             },
             "objections":{
-                "alternative":{"premises":["bypass"],"status":"inactive","target_kind":"argument","target":"cause"},
+                "alternative":{"role":"undercutter","premises":["bypass"],"status":"inactive","target_kind":"argument","target":"cause"},
                 "defence":{"evidence":["derived"],"target_kind":"objection","target":"alternative"}
             },
             "claims":{"diagnosis":"supported","bypass":"unsupported","repair":"unsupported"}
@@ -326,6 +333,9 @@ mod tests {
             json!(["bypass", "diagnosis", "repair"])
         );
         assert_eq!(result["claims"]["diagnosis"], "supported");
+        assert_eq!(result["reasoning"]["infer"]["mode"], "abductive");
+        assert_eq!(result["objections"]["alternative"]["role"], "undercutter");
+        assert!(result["objections"]["defence"].get("role").is_none());
         assert_eq!(result["objections"]["alternative"]["affected"], true);
         assert_eq!(result["objections"]["alternative"]["status"], "inactive");
         assert_eq!(result["assumptions"]["applicable"]["affected"], true);

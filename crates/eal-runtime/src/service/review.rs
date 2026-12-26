@@ -296,8 +296,11 @@ fn include_routes(
         });
     }
     for id in &closure.reasoning {
-        report["reasoning"][id] =
-            json!({"method":program.reasoning[id].method,"backing":program.reasoning[id].backing});
+        let reasoning = &program.reasoning[id];
+        report["reasoning"][id] = json!({"method":reasoning.method,"backing":reasoning.backing});
+        if let Some(mode) = reasoning.mode {
+            report["reasoning"][id]["mode"] = json!(mode);
+        }
     }
     for id in &closure.objections {
         let o = &program.objections[id];
@@ -305,6 +308,9 @@ fn include_routes(
             "status":assessment["objections"][id]["status"], "target_kind":o.target_kind,
             "target":o.target, "evidence":o.evidence, "premises":o.premises
         });
+        if let Some(role) = o.role {
+            report["objections"][id]["role"] = json!(role);
+        }
     }
     unresolved
 }

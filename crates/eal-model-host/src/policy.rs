@@ -426,9 +426,16 @@ fn discovery_summary(review: &Value) -> Value {
         ),
         (
             "objections",
-            &["status", "target_kind", "target", "evidence", "premises"],
+            &[
+                "status",
+                "role",
+                "target_kind",
+                "target",
+                "evidence",
+                "premises",
+            ],
         ),
-        ("reasoning", &["method", "backing"]),
+        ("reasoning", &["method", "mode", "backing"]),
     ] {
         let relevant = |id: &str, v: &Value| match group {
             "evidence" => gaps.contains(id),

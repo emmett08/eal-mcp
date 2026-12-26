@@ -780,3 +780,59 @@ fn exact_traversal_limits_distinguish_the_last_reachable_node_from_a_cut() {
         assert_eq!(view["omitted"], json!({}));
     }
 }
+
+#[test]
+fn annotated_routes_expose_only_checked_classifications_to_models() {
+    use eal_runtime::model_context::ModelContextBuilder;
+
+    let mut input = assessment();
+    input["arguments"]["experiment"]["dependencies"]["reasoning"] = json!("W124");
+    input["reasoning"]["W124"] = json!({"mode":"inductive","rationale":"PRIVATE_RATIONALE"});
+    input["objections"]["UC1"] = json!({
+        "status":"active","target_kind":"reasoning","target":"W124","role":"undercutter"
+    });
+    let builder = AssessmentPacketBuilder::default();
+    let packet = builder.build(&input, None, None).unwrap();
+    let registered = json!({"assessed_at":"2026-09-28T10:00:00Z","assessment_id":"stored",
+        "claim":"pressure","status":"contested","packet":packet});
+    let context = ModelContextBuilder::new().build(&registered).unwrap();
+    assert_eq!(
+        context["arguments"]["experiment"]["reasoning_mode"],
+        "inductive"
+    );
+    assert_eq!(context["objections"]["UC1"]["role"], "undercutter");
+    assert!(!context.to_string().contains("PRIVATE_RATIONALE"));
+
+    for (source_path, packet_path, value) in [
+        (
+            "/reasoning/W124/mode",
+            "/packet/arguments/experiment/reasoning_mode",
+            json!("invented"),
+        ),
+        (
+            "/objections/UC1/role",
+            "/packet/objections/UC1/role",
+            json!({"raw":"private"}),
+        ),
+        (
+            "/objections/UC1/role",
+            "/packet/objections/UC1/role",
+            json!("rebuttal"),
+        ),
+        (
+            "/arguments/experiment/reasoning_result/method",
+            "/packet/arguments/experiment/method_result/method",
+            json!("deductive/1"),
+        ),
+    ] {
+        let mut forged = input.clone();
+        *forged.pointer_mut(source_path).unwrap() = value.clone();
+        assert!(builder.build(&forged, None, None).is_err(), "{source_path}");
+        let mut forged = registered.clone();
+        *forged.pointer_mut(packet_path).unwrap() = value;
+        assert!(
+            ModelContextBuilder::new().build(&forged).is_err(),
+            "{packet_path}"
+        );
+    }
+}

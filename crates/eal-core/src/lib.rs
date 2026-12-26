@@ -1,5 +1,6 @@
 //! Typed EAL/4 syntax, composition, validation and authored reasoning with explicit inputs.
 pub mod acquisition;
+mod annotations;
 mod ast;
 pub mod canonical;
 pub mod composition;
@@ -25,6 +26,7 @@ pub const LANGUAGE: &str = "EAL/4";
 
 pub use limits::ExecutionLimits;
 
+pub use annotations::{ObjectionRole, ReasoningMode, describe_annotations};
 pub use ast::*;
 pub use eal_parser::ParseLimits;
 pub use lower::{CoreError, lower};

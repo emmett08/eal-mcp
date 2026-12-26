@@ -1,4 +1,4 @@
-use eal_core::ExecutionLimits;
+use eal_core::{ExecutionLimits, ObjectionRole, ReasoningMode};
 use serde_json::Value;
 
 pub(crate) fn identifier(value: &Value) -> Result<String, String> {
@@ -24,6 +24,22 @@ pub(super) fn state(value: Option<&Value>, allowed: &[&str]) -> Result<String, S
         .map(str::to_owned)
         .ok_or_else(|| "Assessment packet contains an unknown result status".into())
 }
+pub(crate) fn valid_mode(mode: &Value, method: &Value) -> bool {
+    let required = method.as_str().and_then(ReasoningMode::for_method);
+    ReasoningMode::ALL
+        .iter()
+        .any(|m| mode == m.as_str() && required.is_none_or(|expected| *m == expected))
+}
+
+pub(crate) fn valid_role(role: &Value, target_kind: &Value) -> bool {
+    ObjectionRole::ALL.iter().any(|r| {
+        role == r.as_str()
+            && target_kind
+                .as_str()
+                .is_some_and(|kind| r.target_kinds().contains(&kind))
+    })
+}
+
 pub(crate) fn digest(value: &Value) -> Option<Value> {
     value
         .as_str()

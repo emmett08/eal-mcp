@@ -288,6 +288,16 @@ fn named_fields(output: &mut String, kind: &str, name: &str, fields: &[Field], d
     output.push_str("}\n");
 }
 
+fn annotated_name(
+    name: &str,
+    annotation: Option<impl std::fmt::Display>,
+) -> std::borrow::Cow<'_, str> {
+    match annotation {
+        Some(value) => format!("{name} : {value}").into(),
+        None => name.into(),
+    }
+}
+
 fn declaration_source(output: &mut String, declaration: &Declaration, depth: usize) {
     indent(output, depth);
     match &declaration.value {
@@ -330,8 +340,9 @@ fn declaration_source(output: &mut String, declaration: &Declaration, depth: usi
         DeclarationKind::Assumption { name, fields } => {
             named_fields(output, "assumption", name, fields, depth)
         }
-        DeclarationKind::Reasoning { name, fields } => {
-            named_fields(output, "reasoning", name, fields, depth)
+        DeclarationKind::Reasoning { name, mode, fields } => {
+            let name = annotated_name(name, *mode);
+            named_fields(output, "reasoning", &name, fields, depth)
         }
         DeclarationKind::Claim { name, fields } => {
             named_fields(output, "claim", name, fields, depth)
@@ -422,10 +433,12 @@ fn declaration_source(output: &mut String, declaration: &Declaration, depth: usi
         }
         DeclarationKind::Objection {
             name,
+            role,
             support: values,
             target_kind,
             target,
         } => {
+            let name = annotated_name(name, *role);
             let kind = match target_kind {
                 TargetKind::Claim => "claim",
                 TargetKind::Reasoning => "reasoning",

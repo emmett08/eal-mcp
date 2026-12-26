@@ -1,6 +1,6 @@
 //! Dependency kinds, environmental scope and explicit computational bindings.
 use super::{Checker, check_json_resources, objection_scopes, parse_time};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 impl Checker<'_> {
     pub(super) fn tools_and_evidence(&mut self) {
@@ -370,6 +370,63 @@ impl Checker<'_> {
                         self.scope(&p.claims[item].environment, environment, &value.name, item);
                     }
                 }
+            }
+        }
+    }
+}
+
+impl Checker<'_> {
+    pub(super) fn objection_roles(&mut self) {
+        use crate::ObjectionRole;
+        let p = self.program;
+        // Index resolved uses once. A challenge cannot establish the role of
+        // its own target just by listing that target among its premises.
+        let mut uses = BTreeMap::<&str, BTreeSet<&str>>::new();
+        if self.references
+            && p.objections
+                .values()
+                .any(|o| o.role == Some(ObjectionRole::Underminer) && o.target_kind == "claim")
+        {
+            for (name, premises) in p
+                .arguments
+                .iter()
+                .map(|(n, a)| (n, &a.premises))
+                .chain(p.objections.iter().map(|(n, o)| (n, &o.premises)))
+            {
+                for premise in premises {
+                    uses.entry(premise).or_default().insert(name);
+                }
+            }
+        }
+        for value in p.objections.values() {
+            let Some(role) = value.role else { continue };
+            if !role.target_kinds().contains(&value.target_kind.as_str()) {
+                let expected = role.target_kinds().join(" or ");
+                self.detail(
+                    "objection_role_target",
+                    format!(
+                        "The {role} role requires a target of kind {expected}, found {}",
+                        value.target_kind
+                    ),
+                    Some(&value.name),
+                    Some(expected),
+                    Some(value.target_kind.clone()),
+                );
+            } else if self.references
+                && role == ObjectionRole::Underminer
+                && value.target_kind == "claim"
+                && p.claims.contains_key(&value.target)
+                && !uses
+                    .get(value.target.as_str())
+                    .is_some_and(|owners| owners.iter().any(|owner| *owner != value.name))
+            {
+                self.detail(
+                    "objection_role_target",
+                    format!("An underminer requires claim {} to be used as a premise by an argument or another objection", value.target),
+                    Some(&value.name),
+                    Some("premise claim".into()),
+                    Some(value.target.clone()),
+                );
             }
         }
     }
