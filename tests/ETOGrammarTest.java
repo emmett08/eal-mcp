@@ -1,36 +1,24 @@
-import org.antlr.v4.runtime.BaseErrorListener;
-import org.antlr.v4.runtime.CharStreams;
-import org.antlr.v4.runtime.CommonTokenStream;
-import org.antlr.v4.runtime.RecognitionException;
-import org.antlr.v4.runtime.Recognizer;
+import java.util.List;
+import java.util.Map;
 import org.antlr.v4.runtime.misc.ParseCancellationException;
 
 /** Run against temporary recognisers with tools/regenerate-parser.sh --check. */
 public final class ETOGrammarTest {
-    private static final BaseErrorListener ERRORS = new BaseErrorListener() {
-        @Override
-        public void syntaxError(Recognizer<?, ?> source, Object token, int line, int column,
-                                String message, RecognitionException cause) {
-            throw new ParseCancellationException(line + ":" + (column + 1) + " " + message);
-        }
-    };
-
     private static ETOParser.DocumentContext parse(String text) {
-        var lexer = new ETOLexer(CharStreams.fromString(text));
-        lexer.removeErrorListeners();
-        lexer.addErrorListener(ERRORS);
-        var parser = new ETOParser(new CommonTokenStream(lexer));
-        parser.removeErrorListeners();
-        parser.addErrorListener(ERRORS);
-        var tree = parser.document();
-        if (!parser.isMatchedEOF() || !tree.getText().equals(text + "<EOF>")) {
+        var tree = ETOReferences.parse(new ETOReferences.Source("test.eto", text));
+        if (tree.EOF() == null || !tree.getText().equals(text + "<EOF>")) {
             throw new AssertionError("Incomplete or lossy parse of " + text);
         }
         return tree;
     }
 
     public static void main(String[] args) {
+        checkSubscripts();
+        checkBindings();
+        checkNavigation();
         parse("C₁ x");
+        parse("C₁ Possible uses:\r\n    G₁ Two uses: inspection and repair.");
+        parse("C₁ List the uses: (lean:M.list).");
         parse("C₁ G₇ mentions x ∈ 𝒟 and (0, 1].\r\n    G₇ x = 1\r\n");
         String proposition = "The temperature at sampling was below the limit (G₁, A₁, fig:meter)";
         var tree = parse("""
@@ -65,7 +53,15 @@ public final class ETOGrammarTest {
                 "C₁ x\n    X₁ y", "C₁ x\n    G1 y", "C₁ x\n    A₀ y", "C₁ x\n    UC₀₁ y",
                 "C₁  x", "C₁ ", "C₁ x ", "C₁ x\ty", "C₁ x\n\n", "C₁ x\ntrailing",
                 "C₁ x (lean:Only).", "C₁ x (eal:a.1b).", "C₁ x (z3:t.c,finite:t.f).",
-                "C₁ x (lean:A.B)", "C₁ x (finite:t.check). More."
+                "C₁ x (lean:A.B)", "C₁ x (finite:t.check). More.",
+                "C₁ x (uses:Key).", "C₁ x (uses:project.1).", "C₁ x (def:A.B).",
+                "C₁ x (uses:p.δ).", "C₁ x (uses:p.Q₁).", "C₁ x (uses:p.Q.extra).",
+                "C₁ x (uses:p.Q)", "C₁ x (def:p.Q). More.", "C₁ x uses:p.Q.",
+                "C₁ x (uses:p.Q) (eal:b.C).", "C₁ x (uses:p.Q,lean:A.B).",
+                "C₁ x (DEF:p.Q).", "C₁ x ( Uses:p.Q).", "C₁ x (uses :p.Q).",
+                "C₁ x (def: p.Q).", "C₁ x (uses: p.Q).", "C₁ x (eal:p.Q, USES:p.Q).",
+                "C₁ x (uses:p.Q, uses: p.R).", "C₁ x (def:p.Q, ).", "C₁ x uses: ",
+                "C₁ x (uses:", "C₁ x, Def:\n    G₁ y", "C₁ x (meter.eto, uses: p.Q)."
         }) {
             try {
                 parse(bad);
@@ -75,5 +71,98 @@ public final class ETOGrammarTest {
             }
         }
         System.out.println("ETO grammar checks passed.");
+    }
+
+    private static void checkSubscripts() {
+        for (String role : List.of("C", "D", "A", "G", "W", "B", "Q", "R", "UM", "UC")) {
+            String key = role + "₁₀₂₃₄₅₆₇₈₉";
+            var tree = parse("C₁ " + key + " (uses:bench-2._Limit).\n    " + key
+                    + " δ" + key + " (uses:bench-2._Limit).");
+            if (!tree.entry(0).label().getText().equals(key)
+                    || !tree.root().body().proposition().atom(0).MENTION().getText().equals(key)
+                    || tree.entry(0).body().proposition().atom(0).MENTION() != null
+                    || !(tree.entry(0).body().annotation().reference(0)
+                        instanceof ETOParser.DefinitionUseContext)) {
+                throw new AssertionError("Unexpected label or mention " + key);
+            }
+        }
+    }
+
+    private static void checkBindings() {
+        String text = "The relay has two uses: sensing and switching (fig:relay)";
+        var tree = parse("""
+                C₁ The circuit reuses: A. Compare δdef:x and μuses:y.
+                    D₁₂ %s (uses:lab-2.Input, eal:lab.Relay, def:lab.Switch, uses:lab.Load, lean:Lab.check).
+                """.formatted(text));
+        var body = tree.entry(0).body();
+        var refs = body.annotation().reference();
+        if (tree.root().body().annotation() != null || !body.proposition().getText().equals(text)
+                || refs.size() != 5
+                || !(refs.get(0) instanceof ETOParser.DefinitionUseContext use)
+                || !use.TOPIC().getText().equals("lab-2") || !use.NAME().getText().equals("Input")
+                || !(refs.get(1) instanceof ETOParser.EalReferenceContext)
+                || !(refs.get(2) instanceof ETOParser.DefinitionDeclarationContext def)
+                || !def.TOPIC().getText().equals("lab") || !def.NAME().getText().equals("Switch")
+                || !refs.get(3).getText().equals("uses:lab.Load")
+                || !(refs.get(4) instanceof ETOParser.LeanReferenceContext)) {
+            throw new AssertionError("Unexpected binding or lost prose");
+        }
+    }
+
+    private static void checkNavigation() {
+        var meter = new ETOReferences.Source("lab/meter.eto", """
+                C₁ The reading is within range.
+                    D₂ Range means 0 to 10 V (eal:rig.Range).
+                    D₃ A sample is a reading in range (def:rig.Sample, uses:rig.Range).
+                    G₁₂ The reading is 6 V.
+                    G₁₃ The next reading is 8 V.
+                """);
+        var trip = new ETOReferences.Source("trip.eto", """
+                C₁ By Meter G12 and G₁₃ the test uses R1 (uses:rig.Sample).
+                    G₁₂ The relay responds to the reading (meter.eto, G12).
+                    UC₁₀ Check G₁₂ and UM₂a (uses:rig.Range).
+                        UM₂ The contact may stick.
+                """);
+        var range = new ETOReferences.Site(meter.file(), "D2");
+        var links = ETOReferences.resolve(List.of(meter, trip), Map.of(range, "rig.Range"),
+                Map.of("Meter", meter.file(), "meter.eto", meter.file()));
+        var targets = links.stream().map(link -> link.to().site()).toList();
+        var reading = new ETOReferences.Site(meter.file(), "G₁₂");
+        if (!targets.equals(List.of(range, reading, new ETOReferences.Site(meter.file(), "G₁₃"),
+                new ETOReferences.Site(meter.file(), "D₃"), reading,
+                new ETOReferences.Site(trip.file(), "G₁₂"), new ETOReferences.Site(trip.file(), "UM₂"), range))
+                || links.get(1).from().line() != 1 || links.get(1).column() != 13
+                || links.get(1).to().line() != 4 || !links.get(3).reference().equals("uses:rig.Sample")) {
+            throw new AssertionError("Incorrect reference targets " + links);
+        }
+
+        for (String bad : new String[] {
+                "C₁ x (def:lab.Name).", "C₁ x\n    G₁ y (def:lab.Name).",
+                "C₁ x\n    D₁ y (def:a.B, def:a.C).", "C₁ x\n    D₁ y (def:a.B, uses:a.B).",
+                "C₁ x\n    D₁ y (uses:a.B, def:a.B).", "C₁ x (eal:a.B, eal:a.B).",
+                "C₁ x\n    D₁ y (def:a.B).\n    D₂ z (def:a.B).",
+                "C₁ x\n    D₁ y (eal:a.B, eal:a.C).",
+                "C₁ x\n    D₁ y (def:a.B).\n    Q₁ z (uses:a.B, uses:a.B).",
+                "C₁ x (uses:a.B).\n    D₁ y (def:a.B).", "C₁ x (uses:missing.B).",
+                "C₁ x\n    D₁ y (eal:a.B).\n    W₁ z (uses:a.B).",
+                "C₁ x\n    D₁ y (def:a.B).\n    W₁ z (uses:b.B).",
+                "C₁ Missing UM₁.", "C₁ x\n    C₁ y", "C₁ x\n    A₁ y\n            Q₁ z",
+                "C₁ By Meter G1.\n    G₁ Local reading."
+        }) {
+            try {
+                ETOReferences.resolve(List.of(new ETOReferences.Source("test.eto", bad)),
+                        Map.of(), Map.of("Meter", meter.file()));
+                throw new AssertionError("Accepted invalid reference or structure " + bad);
+            } catch (IllegalArgumentException expected) {
+                if (!expected.getMessage().startsWith("test.eto:")) throw expected;
+            }
+        }
+        try {
+            ETOReferences.resolve(List.of(meter, new ETOReferences.Source("other.eto",
+                    "C₁ x\n    D₂ z (def:rig.Sample).")), Map.of(range, "rig.Range"), Map.of());
+            throw new AssertionError("Accepted a second owner in another file");
+        } catch (IllegalArgumentException expected) {
+            if (!expected.getMessage().contains("already defined")) throw expected;
+        }
     }
 }

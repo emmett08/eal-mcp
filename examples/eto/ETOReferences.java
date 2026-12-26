@@ -1,0 +1,168 @@
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import org.antlr.v4.runtime.BaseErrorListener;
+import org.antlr.v4.runtime.CharStreams;
+import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.RecognitionException;
+import org.antlr.v4.runtime.Recognizer;
+import org.antlr.v4.runtime.Token;
+import org.antlr.v4.runtime.misc.ParseCancellationException;
+
+/** Source navigation for the standalone ETO grammar. No file access or evaluation. */
+public final class ETOReferences {
+    public record Source(String file, String text) {}
+    public record Site(String file, String label) {
+        private static final Pattern ASCII = Pattern.compile("([A-Z]+)([1-9][0-9]*)");
+
+        // Registers and qualified citations can use D12 for the source label D₁₂.
+        public Site {
+            var match = ASCII.matcher(label);
+            if (match.matches()) {
+                var canonical = new StringBuilder(match.group(1));
+                match.group(2).chars().forEach(c -> canonical.append((char) ('₀' + c - '0')));
+                label = canonical.toString();
+            }
+        }
+    }
+    public record Location(Site site, int line) {}
+    public record Link(Location from, int column, String reference, Location to) {}
+
+    private static final BaseErrorListener ERRORS = new BaseErrorListener() {
+        @Override
+        public void syntaxError(Recognizer<?, ?> source, Object token, int line, int column,
+                                String message, RecognitionException cause) {
+            throw new ParseCancellationException(source.getInputStream().getSourceName()
+                    + ":" + line + ":" + (column + 1) + " " + message);
+        }
+    };
+
+    public static ETOParser.DocumentContext parse(Source source) {
+        var lexer = new ETOLexer(CharStreams.fromString(source.text(), source.file()));
+        lexer.removeErrorListeners();
+        lexer.addErrorListener(ERRORS);
+        var parser = new ETOParser(new CommonTokenStream(lexer));
+        parser.removeErrorListeners();
+        parser.addErrorListener(ERRORS);
+        return parser.document();
+    }
+
+    private final Map<Site, Location> labels = new HashMap<>();
+    private final Map<String, Location> definitions = new HashMap<>();
+    private final List<Link> links = new ArrayList<>();
+
+    private ETOReferences() {}
+
+    /** Sources are in reading order. Supply older definition names and known citation titles explicitly. */
+    public static List<Link> resolve(List<Source> sources, Map<Site, String> registered,
+                                     Map<String, String> titles) {
+        var index = new ETOReferences();
+        for (var source : sources) {
+            var tree = parse(source);
+            // A local mention can precede its label, but a definition must precede its use.
+            index.declare(source.file(), tree.root().start);
+            int depth = 0;
+            for (var entry : tree.entry()) {
+                int next = entry.start.getCharPositionInLine() / 4;
+                if (next > depth + 1) throw error(source.file(), entry.start, "skipped indentation level");
+                depth = next;
+                index.declare(source.file(), entry.start);
+            }
+            index.visit(source.file(), tree.root().start, tree.root().body(), registered, titles);
+            for (var entry : tree.entry()) {
+                index.visit(source.file(), entry.start, entry.body(), registered, titles);
+            }
+        }
+        for (var site : registered.keySet()) {
+            if (!index.labels.containsKey(site)) throw new IllegalArgumentException("Missing site " + site);
+        }
+        return List.copyOf(index.links);
+    }
+
+    private static IllegalArgumentException error(String file, Token at, String reason) {
+        return new IllegalArgumentException(file + ":" + at.getLine() + ":"
+                + (at.getCharPositionInLine() + 1) + " " + reason + " (" + at.getText() + ")");
+    }
+
+    private void declare(String file, Token label) {
+        var site = new Site(file, label.getText());
+        if (labels.putIfAbsent(site, new Location(site, label.getLine())) != null) {
+            throw error(file, label, "duplicate label");
+        }
+    }
+
+    private void visit(String file, Token label, ETOParser.BodyContext body,
+                       Map<Site, String> registered, Map<String, String> titles) {
+        var site = new Site(file, label.getText());
+        var from = labels.get(site);
+        mentions(from, body.proposition().atom(), titles);
+
+        String owner = registered.get(site);
+        boolean definition = label.getType() == ETOLexer.DEFINITION;
+        if (body.annotation() != null) {
+            var seen = new HashSet<String>();
+            boolean hasEalName = false;
+            for (var ref : body.annotation().reference()) {
+                if (!seen.add(ref.getText())) throw error(file, ref.start, "repeated reference");
+                if (ref instanceof ETOParser.DefinitionDeclarationContext def) {
+                    String key = def.TOPIC().getText() + "." + def.NAME().getText();
+                    if (owner != null && !owner.equals(key)) {
+                        throw error(file, ref.start, "conflicting definition names");
+                    }
+                    owner = key;
+                } else if (ref instanceof ETOParser.DefinitionUseContext use) {
+                    String key = use.TOPIC().getText() + "." + use.NAME().getText();
+                    link(from, ref.start, ref.getText(), definitions.get(key));
+                } else if (definition && ref instanceof ETOParser.EalReferenceContext) {
+                    if (hasEalName) throw error(file, ref.start, "ambiguous EAL term");
+                    hasEalName = true;
+                }
+            }
+        }
+        // Register only after resolving the entire group, ruling out self-use in either order.
+        if (owner != null) {
+            if (!definition) throw error(file, label, "only D can own a definition");
+            var previous = definitions.putIfAbsent(owner, from);
+            if (previous != null) throw error(file, label, owner + " already defined at " + previous);
+        }
+    }
+
+    private static final Pattern SUBSCRIPTS = Pattern.compile("[₀-₉]+");
+
+    private void mentions(Location from, List<ETOParser.AtomContext> atoms, Map<String, String> titles) {
+        String scope = null;
+        int last = -1;
+        for (int i = 0; i < atoms.size(); i++) {
+            var atom = atoms.get(i);
+            if (atom.MENTION() == null && atom.ASCII_LABEL() == null) continue;
+            String prefix = i == 0 ? "" : atoms.get(i - 1).getText();
+            if (i >= 2 && prefix.equals(",") && atoms.get(i - 2).FILE_NAME() != null) {
+                String file = atoms.get(i - 2).getText();
+                scope = titles.getOrDefault(file, file);
+            } else if (last < 0 || i != last + 2 || !prefix.equals("and")) {
+                // In "Meter G₁ and G₂" both mentions share the title.
+                scope = titles.get(prefix);
+            }
+            last = i;
+            String word = atom.getText();
+            if (atom.ASCII_LABEL() != null && scope == null) continue; // R1 can be a component.
+            String label = word;
+            if (atom.MENTION() != null) {
+                var digits = SUBSCRIPTS.matcher(word);
+                digits.find(); // The lexer guarantees at least one subscript.
+                label = word.substring(0, digits.end());
+            }
+            String file = scope == null ? from.site().file() : scope;
+            link(from, atom.start, word, labels.get(new Site(file, label)));
+        }
+    }
+
+    private void link(Location from, Token at, String reference, Location to) {
+        if (to == null) throw error(from.site().file(), at, "unknown or premature reference " + reference);
+        links.add(new Link(from, at.getCharPositionInLine() + 1, reference, to));
+    }
+}
