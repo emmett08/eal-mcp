@@ -57,6 +57,16 @@ separate interfaces and tests. Preserve the generated files when a change affect
 only runtime behaviour. A grammar change requires regenerated recognisers and
 checks of the language's intended meaning.
 
+### Check the standalone EJL grammar
+
+[Epistemic Justification Language (EJL/1)](ejl.md) records the background
+needed to assess a claim, reasons to accept a proposition and the argument
+for relying on it in a decision. The [grammar](../grammar/EJL.g4) uses
+`document` as its entry rule. The same `--check` command generates temporary
+Rust and Java recognisers and runs [syntax and reference checks](../tests/EJLGrammarTest.java)
+on the [resistor example](../examples/ejl/resistor.ejl) and adversarial cases.
+It requires a JDK with `javac` (Java 17 or later).
+
 ### Check the standalone ETO grammar
 
 The [ETO lexer](../grammar/ETOLexer.g4) and [parser](../grammar/ETOParser.g4)

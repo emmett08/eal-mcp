@@ -1,0 +1,53 @@
+// Synthetic models of the same EJL assertion. Each case starts afresh.
+evaluate Circuits.InstalledResistance
+revision "b4a3a45aeca485e1fab444d65b15f544736a480cdb7aa91cc4b97ca013c41d1f"
+statement eal:bench.C1 as R
+justification eal:bench.MeterArgument by (transfer * meter)
+justification local by (ratio * load)
+reliance eal:bench.PowerArgument as B by ((power * ((transfer * meter) + (ratio * load))) * limit)
+
+atom M "The meter has a current calibration certificate and reports 3.95–4.05 Ω."
+atom V "On the installed part, 3.96–4.04 V and 0.998–1.002 A bound the test values."
+atom R "At 20 °C the installed part has resistance in 3.95–4.05 Ω."
+atom L "The same part operates ohmically at 20 °C with steady |I| ≤ 1 A."
+atom B "The part dissipates at most 4.05 W in this operating case."
+
+evidence meter : M
+evidence transfer : (M -> R)
+evidence load : V
+evidence ratio : (V -> R)
+evidence limit : L
+evidence power : (R -> (L -> B))
+evidence expired : !M
+evidence spare : !transfer:(M -> R)
+evidence reference : !R
+
+check underminer expired:!M
+check undercutter spare:!transfer:(M -> R)
+check rebuttal reference:!R
+check factivity ((transfer * meter):R -> R)
+
+case BothTests {
+    use [meter, transfer, load, ratio, power, limit]
+    true [M, V, R, L, B] false []
+}
+case MeterChallenged {
+    use [meter, transfer, spare, power, limit]
+    true [M, L] false [V, R, B]
+}
+case TransferWithdrawn {
+    use [meter, spare, power, limit]
+    true [M, L] false [V, R, B]
+}
+case SecondTest {
+    use [meter, spare, load, ratio, power, limit]
+    true [M, V, R, L, B] false []
+}
+case Overcurrent {
+    use [meter, transfer, load, ratio, power]
+    true [M, V, R] false [L, B]
+}
+case ConflictingReports {
+    use [meter, transfer, expired, reference, power, limit]
+    true [L] false [M, V, R, B]
+}
