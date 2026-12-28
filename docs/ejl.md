@@ -109,6 +109,59 @@ project topic identifies an external catalogue entry. It does not extend
 EAL identifiers. Source keys start with a name and may also contain
 `:`, `+` and `-` followed by a further key character.
 
+## Link an outline to a companion
+
+Suppose a meter manual specifies that the display holds a value until
+the next sample. An outline can cite the manual and link to the argument
+explaining the importance of that specification.
+
+```text
+C₁ A delayed sample can conceal a change (bib:MeterManual) (ejl:meter.Delay).
+```
+
+The companion uses the same bibliography key for the particular reason
+that depends on the manual.
+
+```text
+discipline Measurement {
+    proposition Delay {
+        statement "The displayed value alone can leave the present value uncertain."
+        justification "The display holds its previous sample. The input could change or remain constant before the next sample, with the same display in either case."
+        source [MeterManual]
+        scope "A held display and an input that can change between samples."
+        applies_to [meter.C1]
+    }
+}
+```
+
+The [pair resolver](../examples/eto/EJLCompanion.java) checks one supplied
+outline and its self-contained companion. The topic `meter` identifies the
+outline. The name `Delay` must pick out a unique standalone proposition
+across the disciplines in that companion. The checker derives local claim
+names from the outline and checks the remaining EJL references against
+the supplied catalogue.
+
+```java
+var links = EJLCompanion.resolve("meter",
+        new ETOReferences.Source("meter.eto", outline),
+        new EJLReferences.Source("meter.ejl", background),
+        Map.of("MeterManual", EJLReferences.Kind.SOURCE));
+```
+
+Each `ejl:` anchor must match a local claim in the proposition's
+`applies_to` list. An anchor on another primitive belongs to its nearest
+enclosing claim. Conversely, each such local application of a standalone
+proposition requires a corresponding anchor. The resolver preserves
+distinct occurrences in outline order. Concept and distinction references
+remain independent of these pairs.
+
+The manuscript resolves `bib:` separately. EJL uses `source [MeterManual]`
+on a justification. Both can cite one source without creating independent
+evidence. Use `knowledge:` for a disciplinary prerequisite and `djl:` for
+a Default Justification Logic analysis. The optional [J₀ model](ejl-justification-logic.md)
+tests support for formulas in specified cases. Resolving an `ejl:` link
+neither runs that model nor determines whether a reason is sufficient.
+
 ## What the checks establish
 
 Run `sh tools/regenerate-parser.sh --check` from the repository root.

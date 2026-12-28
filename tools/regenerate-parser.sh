@@ -34,9 +34,10 @@ if "$check"; then
     done
     # Exercise the generated grammars with the runtime in the pinned JAR.
     javac -encoding UTF-8 -cp "$jar" -d "$temporary_dir/Java" \
-        "$temporary_dir/Java"/*.java examples/eto/ETOReferences.java tests/ETOGrammarTest.java \
+        "$temporary_dir/Java"/*.java examples/eto/*.java tests/ETOGrammarTest.java tests/EJLCompanionTest.java \
         examples/ejl/*.java tests/EJLGrammarTest.java tests/J0ModelTest.java tests/J0EvaluationTest.java
     java -cp "$temporary_dir/Java:$jar" ETOGrammarTest
+    java -cp "$temporary_dir/Java:$jar" EJLCompanionTest
     java -cp "$temporary_dir/Java:$jar" EJLGrammarTest
     java -cp "$temporary_dir/Java:$jar" J0ModelTest
     java -cp "$temporary_dir/Java:$jar" J0EvaluationTest
