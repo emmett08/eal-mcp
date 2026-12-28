@@ -1,0 +1,10 @@
+DEFINITION def:bench.Resistance
+DEFINITION eal:bench.ErrorBound
+CLAIM eal:bench.C1
+CLAIM eal:bench.C2
+CLAIM component-test.C3
+ARGUMENT eal:bench.MeterArgument
+ARGUMENT eal:bench.PowerArgument
+SOURCE BenchLog
+SOURCE Calibration-17
+SOURCE LoadTest

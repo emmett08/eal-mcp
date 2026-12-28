@@ -27,7 +27,7 @@ public final class EJLReferences extends EJLBaseVisitor<Void> {
     public record Link(String owner, Relation relation, String target, Location at) {}
     public record Index(List<Link> links, List<String> conceptOrder) {}
 
-    private static final BaseErrorListener ERRORS = new BaseErrorListener() {
+    static final BaseErrorListener ERRORS = new BaseErrorListener() {
         @Override
         public void syntaxError(Recognizer<?, ?> source, Object token, int line, int column,
                                 String message, RecognitionException cause) {
@@ -57,8 +57,20 @@ public final class EJLReferences extends EJLBaseVisitor<Void> {
     public static Index resolve(List<Source> files, Map<String, Kind> catalogue) {
         var index = new EJLReferences();
         for (var file : files) index.visit(parse(file));
-        for (var link : index.links) index.check(link, catalogue);
-        return new Index(List.copyOf(index.links), index.order());
+        return index.resolve(catalogue);
+    }
+
+    static EJLParser.DocumentContext checkedDocument(Source file, Map<String, Kind> catalogue) {
+        var tree = parse(file);
+        var index = new EJLReferences();
+        index.visit(tree);
+        index.resolve(catalogue);
+        return tree;
+    }
+
+    private Index resolve(Map<String, Kind> catalogue) {
+        for (var link : links) check(link, catalogue);
+        return new Index(List.copyOf(links), order());
     }
 
     private static Location location(Token token) {

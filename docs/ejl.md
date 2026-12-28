@@ -28,6 +28,10 @@ reach 2 A, the same resistance interval permits 16.2 W. The grounds for
 accepting the resistance interval can survive a change that invalidates the
 power bound. EJL records the dependency. It performs no physical calculation.
 
+The [Justification Logic evaluator](ejl-justification-logic.md) checks
+which terms support each proposition in six specified models of this case.
+A companion file supplies the formulas and the evidence admitted in each model.
+
 ## Authoring a background note
 
 ```text
@@ -143,6 +147,6 @@ choice to the programme being assessed.
 distinguishes explicit reasons from the additional assumption of factivity.
 [Pandžić’s default framework](https://doi.org/10.3233/AAC-200536) makes
 warrants and their defeat amenable to formal analysis. EJL records reasons
-and the targets of challenges without implementing either calculus. The
-EAL/4 CLI and MCP server continue to accept EAL/4. EJL introduces no runtime
-imports, solver calls or manuscript generation.
+and the targets of challenges. The optional standalone evaluator implements
+non-factive J₀ model checking. The EAL/4 CLI and MCP server continue to
+accept EAL/4. Reading an EJL file runs no solver and generates no manuscript.
