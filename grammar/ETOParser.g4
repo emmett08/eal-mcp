@@ -24,7 +24,7 @@ body : proposition annotation? ;
 proposition : atom ((SPACE | OTHER_SPACE)? atom)* ;
 atom : WORD | MENTION | ASCII_LABEL | FILE_NAME | ANCHOR_TAG | LPAREN | PUNCT
      | ALLOY | ABA | ASPIC | DELP | ADF | CP
-     | DEF | USES | OTHER_CASE ;
+     | DEF | USES | DJL | KNOWLEDGE | OTHER_CASE ;
 
 // Preserve order and kind. The consumer checks ownership against the
 // enclosing label, repeated references and resolution across outlines.
@@ -42,4 +42,6 @@ reference
     | CP     TOPIC DOT NAME    # cpReference
     | DEF    TOPIC DOT NAME    # definitionDeclaration
     | USES   TOPIC DOT NAME    # definitionUse
+    | DJL    TOPIC DOT NAME    # djlReference
+    | KNOWLEDGE TOPIC DOT NAME # knowledgeReference
     ;

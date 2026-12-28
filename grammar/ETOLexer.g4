@@ -52,10 +52,15 @@ ADF     : 'adf:'    -> mode(PROJECT) ;
 CP      : 'cp:'     -> mode(PROJECT) ;
 DEF     : 'def:'    -> mode(PROJECT) ;
 USES    : 'uses:'   -> mode(PROJECT) ;
+DJL     : 'djl:'    -> mode(PROJECT) ;
+KNOWLEDGE : 'knowledge:' -> mode(PROJECT) ;
 
 // Outside a group, "two uses: one ..." and "an alloy: brass" are prose.
 // Inside a group, spaces around a reserved colon must not hide a bad reference.
-fragment BINDING : [dD][eE][fF] | [uU][sS][eE][sS] ;
+fragment BINDING
+    : [dD][eE][fF] | [uU][sS][eE][sS]
+    | [dD][jJ][lL] | [kK][nN][oO][wW][lL][eE][dD][gG][eE]
+    ;
 fragment METHOD : 'alloy' | 'aba' | 'aspic' | 'delp' | 'adf' | 'cp' ;
 OTHER_CASE : BINDING ':' -> mode(PROJECT) ;
 INVALID_BINDING
