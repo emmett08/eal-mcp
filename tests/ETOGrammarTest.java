@@ -16,6 +16,7 @@ public final class ETOGrammarTest {
         checkSubscripts();
         checkManuscriptAnchors();
         checkBindings();
+        checkFormalReferences();
         checkNavigation();
         parse("C₁ x");
         parse("C₁ Possible uses:\r\n    G₁ Two uses: inspection and repair.");
@@ -65,14 +66,62 @@ public final class ETOGrammarTest {
                 "C₁ x (uses:p.Q, uses: p.R).", "C₁ x (def:p.Q, ).", "C₁ x uses: ",
                 "C₁ x (uses:", "C₁ x, Def:\n    G₁ y", "C₁ x (meter.eto, uses: p.Q)."
         }) {
-            try {
-                parse(bad);
-                throw new AssertionError("Accepted invalid ETO " + bad);
-            } catch (ParseCancellationException expected) {
-                // Both lexer and parser errors must prevent a recovered tree escaping.
-            }
+            rejectSyntax(bad);
         }
         System.out.println("ETO grammar checks passed.");
+    }
+
+    private static void rejectSyntax(String text) {
+        try {
+            parse(text);
+            throw new AssertionError("Accepted invalid ETO " + text);
+        } catch (ParseCancellationException expected) {
+            // Both lexer and parser errors must prevent a recovered tree escaping.
+        }
+    }
+
+    private static void checkFormalReferences() {
+        String group = "alloy:meter.W1, z3:meter.W1, aba:meter.W1, aspic:meter.W1, "
+                + "delp:meter.W1, adf:meter.W1, cp:meter.W1, lean:Meter.age, uses:meter.Limit, alloy:meter-2._Case1";
+        String text = """
+                C₁ The reading may be stale.
+                    D₁ The age limit is one second (def:meter.Limit).
+                    W₁ A held sample can exceed the age limit (fig:meter) (%s).
+                """.formatted(group);
+        var body = parse(text).entry(1).body();
+        var kinds = body.annotation().reference().stream().map(Object::getClass).toList();
+        if (!body.proposition().getText().equals("A held sample can exceed the age limit (fig:meter)")
+                || !kinds.equals(List.of(ETOParser.AlloyReferenceContext.class, ETOParser.Z3ReferenceContext.class,
+                    ETOParser.AbaReferenceContext.class, ETOParser.AspicReferenceContext.class,
+                    ETOParser.DelpReferenceContext.class, ETOParser.AdfReferenceContext.class,
+                    ETOParser.CpReferenceContext.class, ETOParser.LeanReferenceContext.class,
+                    ETOParser.DefinitionUseContext.class, ETOParser.AlloyReferenceContext.class))) {
+            throw new AssertionError("Unexpected reference order or kind " + kinds);
+        }
+        var links = ETOReferences.resolve(List.of(new ETOReferences.Source("meter.eto", text)),
+                Map.of(), Map.of());
+        if (links.size() != 1 || !links.get(0).reference().equals("uses:meter.Limit")) {
+            throw new AssertionError("Unexpected definition links " + links);
+        }
+
+        for (String tag : List.of("alloy", "aba", "aspic", "delp", "adf", "cp")) {
+            parse("C₁ Compare δ" + tag + ":x and my" + tag + ":y.");
+            parse("C₁ A term such as " + tag + ": its meaning depends on context.");
+            for (String target : List.of("", "name", "Meter.W1", "meter.1", "meter.A.B", " meter.W1")) {
+                rejectSyntax("C₁ x (" + tag + ":" + target + ").");
+            }
+            rejectSyntax("C₁ x (" + tag + " :meter.W1).");
+            rejectSyntax("C₁ x (" + tag + ":meter.W1,lean:Meter.age).");
+            rejectSyntax("C₁ x (" + tag + ":meter.W1). More.");
+            String ref = tag + ":meter.W1";
+            var duplicate = new ETOReferences.Source("test.eto", "C₁ x (" + ref + ", " + ref + ").");
+            try {
+                ETOReferences.resolve(List.of(duplicate), Map.of(), Map.of());
+                throw new AssertionError("Accepted repeated reference " + ref);
+            } catch (IllegalArgumentException expected) {
+                if (!expected.getMessage().contains("repeated reference")) throw expected;
+            }
+        }
     }
 
     private static void checkSubscripts() {

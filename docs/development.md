@@ -91,12 +91,36 @@ Machine references and definition bindings share one optional group before
 the final full stop. Place manuscript anchors before this group, for example
 `(bib:MeterManual, bib:LabReport) (eal:meter.G12).`
 A comma and one space separate adjacent references in the final group.
-The parser exposes `definitionDeclaration` and `definitionUse` alongside
-the `eal:`, `lean:`, `z3:` and `finite:` alternatives. Both `def:` and `uses:`
-take a qualified name with a lower-case topic (`[a-z][a-z0-9-]*`) and an ASCII identifier
-(`[A-Za-z_][A-Za-z0-9_]*`) separated by a dot. A phrase such as “two uses:
-testing and repair” remains prose. A space after the colon inside a tag
-is an error.
+The parser preserves the order and kind of each reference. It exposes
+`def:` as `definitionDeclaration` and `uses:` as `definitionUse`.
+
+| Formal method | Example | Parser alternative |
+| --- | --- | --- |
+| Alloy | `alloy:meter.staleSample` | `alloyReference` |
+| Z3 | `z3:meter.errorBound` | `z3Reference` |
+| Assumption-based argumentation (ABA) | `aba:meter.currentSample` | `abaReference` |
+| ASPIC+ | `aspic:meter.freshnessAttack` | `aspicReference` |
+| Defeasible logic programming (DeLP) | `delp:meter.defence` | `delpReference` |
+| Abstract dialectical frameworks (ADFs), including bipolar ADFs | `adf:meter.sharedClock` | `adfReference` |
+| Constraint programming | `cp:meter.testSelection` | `cpReference` |
+| Lean | `lean:Meter.bound` | `leanReference` |
+
+Use `topic.name` for each method except Lean. The same form applies to
+`eal:`, `finite:`, `def:` and `uses:`. A topic matches `[a-z][a-z0-9-]*`.
+A name matches `[A-Za-z_][A-Za-z0-9_]*`. Lean takes two or more
+dot-separated names. Use lower-case prefixes with no spaces around the colon.
+Phrases such as “two uses: testing and repair” and “an alloy: brass” remain prose.
+
+A single entry can refer to several analyses, including distinct targets for
+one method. For example, the first Alloy reference below names a case and
+the second names a check. The ASPIC+ reference identifies the objection.
+
+```text
+C₁ The display may retain an earlier sample (alloy:meter.staleSample, alloy:meter.checkAge, aspic:meter.freshnessAttack).
+```
+
+These references identify external targets. Parsing a reference neither
+runs a tool nor establishes a result.
 
 ### Follow ETO references
 
