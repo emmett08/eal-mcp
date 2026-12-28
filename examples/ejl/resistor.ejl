@@ -1,0 +1,42 @@
+// Synthetic bench case. The external names identify entries in the test catalogue.
+discipline Circuits {
+    concept Resistance {
+        definition def:bench.Resistance
+        applies_to [component-test.C3]
+
+        distinction ReadingAndIdentity {
+            proposition "An accurate reading can give the wrong resistance for the installed part."
+            justification "Two resistors can differ in resistance even when their labels match."
+            example "A technician measures a 4 Ω spare. The installed resistor is 6 Ω."
+            source [BenchLog]
+            scope "Measurements attributed to a part by its label alone."
+            applies_to [component-test.C3]
+        }
+    }
+
+    proposition InstalledResistance {
+        statement eal:bench.C1
+        requires [Resistance, Metrology.ErrorBound]
+        justification eal:bench.MeterArgument
+        source [BenchLog, Calibration-17]
+        defeater underminer "The calibration certificate may have expired before the test."
+        defeater undercutter "The leads may have been connected to the spare."
+        justification "A second test bounded the voltage at 3.96–4.04 V and the current
+            at 0.998–1.002 A. Dividing the voltage by the current gives an interval
+            contained in 3.95–4.05 Ω."
+        source [LoadTest]
+        scope "The installed resistor at 20 °C during the two tests."
+        defeater rebuttal "A reference measurement on the installed part could exclude 3.95 Ω to 4.05 Ω."
+        applies_to [component-test.C3, eal:bench.C2]
+        reliance "Use 4.05 W as an upper bound in the bench power calculation." {
+            justification eal:bench.PowerArgument
+            scope "Ohmic operation at 20 °C with a steady current of at most 1 A in magnitude."
+        }
+    }
+}
+
+discipline Metrology {
+    concept ErrorBound {
+        definition eal:bench.ErrorBound
+    }
+}

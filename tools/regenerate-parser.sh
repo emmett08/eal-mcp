@@ -1,5 +1,5 @@
 #!/bin/sh
-# Regenerate EAL/4 recognisers. Check the standalone ETO grammar in temporary directories.
+# Regenerate EAL/4 recognisers. Check standalone grammars in temporary directories.
 set -eu
 
 project_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -39,16 +39,18 @@ if "$check"; then
     diff -rq "$generated_dir" "$output_dir"
     echo "Generated parser matches the pinned grammar and generator."
 
-    # ETO is a separate input format. Keep its output out of the EAL/4 module.
+    # Keep ETO and EJL recognisers out of the EAL/4 module.
     for target in Rust Java; do
         java -jar "$jar" -Werror -encoding UTF-8 -Dlanguage="$target" -visitor \
             -Xexact-output-dir -o "$temporary_dir/$target" \
-            grammar/ETOLexer.g4 grammar/ETOParser.g4
+            grammar/ETOLexer.g4 grammar/ETOParser.g4 grammar/EJL.g4
     done
-    # Exercise the generated grammar with the runtime in the pinned JAR.
+    # Exercise the generated grammars with the runtime in the pinned JAR.
     javac -encoding UTF-8 -cp "$jar" -d "$temporary_dir/Java" \
-        "$temporary_dir/Java"/*.java examples/eto/ETOReferences.java tests/ETOGrammarTest.java
+        "$temporary_dir/Java"/*.java examples/eto/ETOReferences.java tests/ETOGrammarTest.java \
+        examples/ejl/EJLReferences.java tests/EJLGrammarTest.java
     java -cp "$temporary_dir/Java:$jar" ETOGrammarTest
+    java -cp "$temporary_dir/Java:$jar" EJLGrammarTest
 else
     mkdir -p "$generated_dir"
     cp "$output_dir"/* "$generated_dir"/
