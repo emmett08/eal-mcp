@@ -18,6 +18,7 @@ public final class ETOGrammarTest {
         checkBindings();
         checkFormalReferences();
         checkJustificationAndKnowledge();
+        checkEjlAnchors();
         checkNavigation();
         parse("C₁ x");
         parse("C₁ Possible uses:\r\n    G₁ Two uses: inspection and repair.");
@@ -146,7 +147,7 @@ public final class ETOGrammarTest {
         if (links.size() != 1 || !links.get(0).reference().equals("uses:argument.Deadline")) {
             throw new AssertionError("External references changed definition links " + links);
         }
-        for (String tag : List.of("djl", "knowledge")) {
+        for (String tag : List.of("djl", "knowledge", "ejl")) {
             parse("C₁ Prior " + tag + ": recording and analysis (" + tag + ":trial-2._Test3).");
             rejectSyntax("C₁ x (uses:trial.Concept, " + tag + ": trial.Test).");
             rejectSyntax("C₁ x (" + tag.toUpperCase(java.util.Locale.ROOT) + ":trial.Test).");
@@ -167,6 +168,29 @@ public final class ETOGrammarTest {
                 throw new AssertionError("Unexpected label or mention " + key);
             }
         }
+    }
+
+    private static void checkEjlAnchors() {
+        String text = "A later reading can hide a delay (fig:clock) (bib:Meter_2024, footnote:age)";
+        String refs = "ejl:meter.Delay, djl:meter.delayTest, knowledge:meter.Delay, ejl:meter.Clock";
+        var body = parse("C₁ " + text + " (" + refs + ").").root().body();
+        var group = body.annotation().reference();
+        if (!body.proposition().getText().equals(text) || group.size() != 4
+                || !(group.get(0) instanceof ETOParser.EjlReferenceContext note)
+                || !note.TOPIC().getText().equals("meter") || !note.NAME().getText().equals("Delay")
+                || !(group.get(1) instanceof ETOParser.DjlReferenceContext)
+                || !(group.get(2) instanceof ETOParser.KnowledgeReferenceContext)
+                || !(group.get(3) instanceof ETOParser.EjlReferenceContext)) {
+            throw new AssertionError("Expected distinct manuscript, justification and knowledge references");
+        }
+        for (String bad : List.of("ejl:Only", "ejl:Meter.Delay", "ejl:meter.1", "ejl:meter.Δ",
+                "ejl:meter.Delay.Claim", "ejl :meter.Delay", "EjL:meter.Delay",
+                "ejl:meter.Delay, bib:Meter", "bib:Meter, ejl:meter.Delay")) {
+            rejectSyntax("C₁ x (" + bad + ").");
+        }
+        rejectSyntax("C₁ x (ejl:meter.Delay) (knowledge:meter.Time).");
+        rejectSyntax("C₁ x (ejl:meter.Delay). More.");
+        parse("C₁ Compare myejl:x and δejl:y.");
     }
 
     private static void checkManuscriptAnchors() {
@@ -242,6 +266,7 @@ public final class ETOGrammarTest {
                 "C₁ x (uses:a.B).\n    D₁ y (def:a.B).", "C₁ x (uses:missing.B).",
                 "C₁ x\n    D₁ y (eal:a.B).\n    W₁ z (uses:a.B).",
                 "C₁ x\n    D₁ y (def:a.B).\n    W₁ z (uses:b.B).",
+                "C₁ x (ejl:lab.Sample, ejl:lab.Sample).",
                 "C₁ Missing UM₁.", "C₁ x\n    C₁ y", "C₁ x\n    A₁ y\n            Q₁ z",
                 "C₁ By Meter G1.\n    G₁ Local reading."
         }) {

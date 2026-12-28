@@ -117,7 +117,7 @@ The parser preserves the order and kind of each reference. It exposes
 | Lean | `lean:Meter.bound` | `leanReference` |
 
 Use `topic.name` for each method except Lean. The same form applies to
-`eal:`, `finite:`, `knowledge:`, `def:` and `uses:`. A topic matches `[a-z][a-z0-9-]*`.
+`eal:`, `finite:`, `knowledge:`, `ejl:`, `def:` and `uses:`. A topic matches `[a-z][a-z0-9-]*`.
 A name matches `[A-Za-z_][A-Za-z0-9_]*`. Lean takes two or more
 dot-separated names. Use lower-case prefixes with no spaces around the colon.
 Phrases such as “two uses: testing and repair” and “an alloy: brass” remain prose.
@@ -140,10 +140,19 @@ C₁ The trial results support a forecast under comparable conditions.
     W₁ If the delay conditions still hold, earlier delays support the forecast (djl:argument.trialTransfer, knowledge:argument.Comparability).
 ```
 
-The consumer resolves both keys against external records. A knowledge
-reference supplies no premise and creates no definition link. Continue to
-use `def:` and `uses:` for ETO definitions. Parsing preserves the references
-without running a tool or verifying the evidence.
+Use `ejl:` (`ejlReference`) for a named proposition in an
+[EJL companion](ejl.md#link-an-outline-to-a-companion). Keep the
+bibliography and footnotes in their manuscript group.
+
+```text
+C₁ A delayed sample can conceal a change (bib:MeterManual, footnote:hold-time) (knowledge:meter.Sample, ejl:meter.Delay).
+```
+
+A knowledge reference identifies a concept. The EJL proposition gives
+reasons for a statement and specifies the scope of those reasons. Neither
+link supplies a premise or declares a definition. Continue to use `def:`
+and `uses:` for ETO definitions. Parsing preserves the references without
+running a tool or verifying the evidence.
 
 ### Follow ETO references
 
@@ -186,7 +195,8 @@ anchors remains the responsibility of their respective consumers.
 
 The `--check` command generates temporary Rust and Java recognisers
 with the pinned generator. It runs [syntax and navigation tests](../tests/ETOGrammarTest.java)
-with the Java runtime in the same JAR. This check needs a JDK with `javac`
+and [companion checks](../tests/EJLCompanionTest.java) with the Java
+runtime in the same JAR. This check needs a JDK with `javac`
 (Java 17 or later). Normal Rust builds need no Java toolchain.
 
 ## Installed acceptance
