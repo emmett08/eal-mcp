@@ -44,15 +44,22 @@ EAL     : 'eal:'    -> mode(PROJECT) ;
 Z3      : 'z3:'     -> mode(PROJECT) ;
 FINITE  : 'finite:' -> mode(PROJECT) ;
 LEAN    : 'lean:'   -> mode(SYMBOL) ;
+ALLOY   : 'alloy:'  -> mode(PROJECT) ;
+ABA     : 'aba:'    -> mode(PROJECT) ;
+ASPIC   : 'aspic:'  -> mode(PROJECT) ;
+DELP    : 'delp:'   -> mode(PROJECT) ;
+ADF     : 'adf:'    -> mode(PROJECT) ;
+CP      : 'cp:'     -> mode(PROJECT) ;
 DEF     : 'def:'    -> mode(PROJECT) ;
 USES    : 'uses:'   -> mode(PROJECT) ;
 
-// Outside a group, "two uses: one ..." is prose. Inside a group a
-// misspelt or incomplete binding must never fall back to prose.
+// Outside a group, "two uses: one ..." and "an alloy: brass" are prose.
+// Inside a group, spaces around a reserved colon must not hide a bad reference.
 fragment BINDING : [dD][eE][fF] | [uU][sS][eE][sS] ;
+fragment METHOD : 'alloy' | 'aba' | 'aspic' | 'delp' | 'adf' | 'cp' ;
 OTHER_CASE : BINDING ':' -> mode(PROJECT) ;
 INVALID_BINDING
-    : [(,] HORIZONTAL* BINDING (HORIZONTAL+ ':' | ':' (HORIZONTAL | [\r\n] | EOF))
+    : [(,] HORIZONTAL* (BINDING | METHOD) (HORIZONTAL+ ':' | ':' (HORIZONTAL | [\r\n] | EOF))
     ;
 WORD    : LETTER_OR_NUMBER+ ;
 
