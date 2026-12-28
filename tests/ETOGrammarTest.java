@@ -17,6 +17,7 @@ public final class ETOGrammarTest {
         checkManuscriptAnchors();
         checkBindings();
         checkFormalReferences();
+        checkJustificationAndKnowledge();
         checkNavigation();
         parse("C₁ x");
         parse("C₁ Possible uses:\r\n    G₁ Two uses: inspection and repair.");
@@ -104,7 +105,7 @@ public final class ETOGrammarTest {
             throw new AssertionError("Unexpected definition links " + links);
         }
 
-        for (String tag : List.of("alloy", "aba", "aspic", "delp", "adf", "cp")) {
+        for (String tag : List.of("alloy", "aba", "aspic", "delp", "adf", "cp", "djl", "knowledge")) {
             parse("C₁ Compare δ" + tag + ":x and my" + tag + ":y.");
             parse("C₁ A term such as " + tag + ": its meaning depends on context.");
             for (String target : List.of("", "name", "Meter.W1", "meter.1", "meter.A.B", " meter.W1")) {
@@ -121,6 +122,35 @@ public final class ETOGrammarTest {
             } catch (IllegalArgumentException expected) {
                 if (!expected.getMessage().contains("repeated reference")) throw expected;
             }
+        }
+    }
+
+    private static void checkJustificationAndKnowledge() {
+        String text = """
+                C₁ Trial data support a forecast under comparable conditions.
+                    D₁ The deadline is five seconds (def:argument.Deadline, knowledge:argument.Deadline).
+                    W₁ Comparable conditions support a forecast of receipt by the deadline (uses:argument.Deadline, djl:argument.trialTransfer, knowledge:argument.Comparability, aspic:argument.relay).
+                """;
+        var refs = parse(text).entry(1).body().annotation().reference();
+        if (refs.size() != 4
+                || !(refs.get(0) instanceof ETOParser.DefinitionUseContext)
+                || !(refs.get(1) instanceof ETOParser.DjlReferenceContext reason)
+                || !reason.TOPIC().getText().equals("argument") || !reason.NAME().getText().equals("trialTransfer")
+                || !(refs.get(2) instanceof ETOParser.KnowledgeReferenceContext concept)
+                || !concept.TOPIC().getText().equals("argument") || !concept.NAME().getText().equals("Comparability")
+                || !(refs.get(3) instanceof ETOParser.AspicReferenceContext)) {
+            throw new AssertionError("Incorrect justification or knowledge reference");
+        }
+        var links = ETOReferences.resolve(List.of(new ETOReferences.Source("trial.eto", text)),
+                Map.of(), Map.of());
+        if (links.size() != 1 || !links.get(0).reference().equals("uses:argument.Deadline")) {
+            throw new AssertionError("External references changed definition links " + links);
+        }
+        for (String tag : List.of("djl", "knowledge")) {
+            parse("C₁ Prior " + tag + ": recording and analysis (" + tag + ":trial-2._Test3).");
+            rejectSyntax("C₁ x (uses:trial.Concept, " + tag + ": trial.Test).");
+            rejectSyntax("C₁ x (" + tag.toUpperCase(java.util.Locale.ROOT) + ":trial.Test).");
+            rejectSyntax("C₁ x " + tag + ":trial.Test.");
         }
     }
 

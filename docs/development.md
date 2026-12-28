@@ -102,11 +102,12 @@ The parser preserves the order and kind of each reference. It exposes
 | ASPIC+ | `aspic:meter.freshnessAttack` | `aspicReference` |
 | Defeasible logic programming (DeLP) | `delp:meter.defence` | `delpReference` |
 | Abstract dialectical frameworks (ADFs), including bipolar ADFs | `adf:meter.sharedClock` | `adfReference` |
+| Default Justification Logic | `djl:argument.trialTransfer` | `djlReference` |
 | Constraint programming | `cp:meter.testSelection` | `cpReference` |
 | Lean | `lean:Meter.bound` | `leanReference` |
 
 Use `topic.name` for each method except Lean. The same form applies to
-`eal:`, `finite:`, `def:` and `uses:`. A topic matches `[a-z][a-z0-9-]*`.
+`eal:`, `finite:`, `knowledge:`, `def:` and `uses:`. A topic matches `[a-z][a-z0-9-]*`.
 A name matches `[A-Za-z_][A-Za-z0-9_]*`. Lean takes two or more
 dot-separated names. Use lower-case prefixes with no spaces around the colon.
 Phrases such as “two uses: testing and repair” and “an alloy: brass” remain prose.
@@ -119,8 +120,20 @@ the second names a check. The ASPIC+ reference identifies the objection.
 C₁ The display may retain an earlier sample (alloy:meter.staleSample, alloy:meter.checkAge, aspic:meter.freshnessAttack).
 ```
 
-These references identify external targets. Parsing a reference neither
-runs a tool nor establishes a result.
+A `djl:` reference identifies an external analysis of the reasons for a
+claim or warrant and the effects of objections. The `knowledge:` alternative
+(`knowledgeReference`) identifies a disciplinary concept or learning
+prerequisite, such as a concept in an OMDoc module or an sTeX document.
+
+```text
+C₁ The trial results support a forecast under comparable conditions.
+    W₁ If the delay conditions still hold, earlier delays support the forecast (djl:argument.trialTransfer, knowledge:argument.Comparability).
+```
+
+The consumer resolves both keys against external records. A knowledge
+reference supplies no premise and creates no definition link. Continue to
+use `def:` and `uses:` for ETO definitions. Parsing preserves the references
+without running a tool or verifying the evidence.
 
 ### Follow ETO references
 
