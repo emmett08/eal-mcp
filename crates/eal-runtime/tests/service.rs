@@ -296,3 +296,40 @@ fn revision_limits_distinguish_truncated_advice_from_incomplete_analysis() {
             .is_err()
     );
 }
+
+#[test]
+fn plans_and_retained_explanations_preserve_qualifier_scope_and_evidence() {
+    let workspace = Workspace::new();
+    let service = workspace.service();
+    let source = include_str!("../../../examples/qualifiers.eal");
+    let plan = service.plan(source, "length").unwrap();
+    assert_eq!(plan["evidence_ids"], json!(["reading", "calibration"]));
+    assert_eq!(plan["qualifiers"]["Q1"]["definitions"], json!(["range"]));
+    let assess = |text: &str| {
+        let collection = service.collect_claim(text, &json!({}), "length").unwrap();
+        let id = collection["collection_id"].as_str().unwrap();
+        let at = collection["records"]["calibration"]["collected_at"]
+            .as_str()
+            .unwrap();
+        service
+            .reason(text, &json!({}), Some(id), Some(at))
+            .unwrap()
+    };
+    let result = assess(source);
+    let id = result["assessment_id"].as_str().unwrap();
+    let explanation = workspace.service().explain(id, Some("length")).unwrap();
+    assert_eq!(explanation["qualifiers"]["Q1"]["status"], "satisfied");
+    assert_eq!(explanation["qualifiers"]["Q2"]["status"], "declared");
+    assert_eq!(explanation["result"]["qualifiers"], json!(["Q2"]));
+    let report = service
+        .review_discovery(source, "length", id, &["calibration".into()])
+        .unwrap();
+    assert_eq!(report["qualifiers"], explanation["qualifiers"]);
+    let changed = source.replace("\"covered\":true", "\"covered\":false");
+    let result = assess(&changed);
+    assert_eq!(result["claims"]["length"]["status"], "unsupported");
+    assert_eq!(
+        result["qualifiers"]["Q1"]["unavailable_evidence"],
+        json!(["calibration"])
+    );
+}

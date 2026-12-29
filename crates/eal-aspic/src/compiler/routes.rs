@@ -22,6 +22,7 @@ impl Translation<'_> {
                     .evidence
                     .iter()
                     .chain(&method.backing)
+                    .chain(program.qualifiers_for(argument).flat_map(|q| &q.evidence))
                     .map(|name| evidence[name.as_str()].clone())
                     .chain(
                         argument
@@ -41,6 +42,9 @@ impl Translation<'_> {
             let rule_id = symbol("r", name);
             let applicability = symbol("x", &rule_id);
             mapping["arguments"][name] = json!({"rule_id":rule_id,"applicability_atom":if strict{Value::Null}else{json!(applicability)},"conclusion_atom":claims[argument.conclusion.as_str()],"conclusion":argument.conclusion,"antecedents":antecedents,"emitted":eligible,"reasoning":argument.reasoning,"rationale":method.rationale,"rule_kind":if strict{"strict"}else{"defeasible"},"strict_annotation":annotated("strict",name)?,"rank":if strict{Value::Null}else{json!(rank(name))},"rank_annotation":annotated("rank",name)?,"origin":argument.origin,"span":location(program,name)});
+            if let Some(names) = assessment["arguments"][name]["dependencies"].get("qualifiers") {
+                mapping["arguments"][name]["qualifiers"] = names.clone();
+            }
             // The declared mode describes the warrant. Only a reviewed directive
             // can make this rule strict.
             if let Some(mode) = method.mode {

@@ -107,11 +107,61 @@ attack kinds.
    each retained application. The new fields are absent for unannotated
    declarations. Keep the exact source with the assessment.
 
+## Qualifiers
+
+A qualifier names a limit on an inference or conclusion. In the
+[bench example](../examples/qualifiers.eal), the gauge reads 12 mm. The
+engineer may infer a length of at least 10 mm only if the calibration
+covers this reading and limits the total error to 2 mm.
+
+```eal
+qualifier Q1 : applicability {
+  statement "The calibration covers this reading and bounds total error by 2 mm."
+  definitions [range]
+  target argument measure
+  evidence [calibration]
+}
+```
+
+Write the fields in this order. The statement must contain text. The optional
+`definitions` list identifies the terms it uses. Choose one target.
+
+| Target | Where the limit applies |
+| --- | --- |
+| `argument` | One named argument |
+| `reasoning` | Every argument that uses this warrant |
+| `claim` | Every argument for this conclusion |
+
+| Kind | Meaning | Evidence list |
+| --- | --- | --- |
+| `scope` | Which cases the statement covers | Optional |
+| `applicability` | Conditions for using the inference | Required |
+| `strength` | How strongly the author states the conclusion | Omit |
+| `interpretation` | How to understand the statement | Omit |
+
+A qualifier without evidence has status `declared`. Its words alone cannot
+establish a premise, change a priority or assign a probability. A qualifier
+with evidence is `satisfied` when all the listed evidence is available in
+the conclusion's environment. Otherwise its status is `unavailable` and
+the assessment lists the missing evidence. Every applicable evidence
+condition must hold. Withdrawal blocks only the affected arguments.
+An independent argument can still establish the claim.
+
+The planner includes these observations in its acquisition plan. The native
+assessment lists qualifiers and links each affected argument to them.
+The conditions are separate from the operands of the reasoning method.
+ASPIC+ includes the evidence among the rule's antecedents and retains
+the qualifier and its target in the source map. Neither assessment checks
+that the evidence expresses the author's intended meaning.
+
+Existing EAL/4 sources can omit qualifiers. A source that uses them requires
+a reader that supports this extension. The language header remains `EAL/4`.
+
 ## Named definitions
 
 A `definition` gives a term or symbol a meaning within its scope. The optional
 `definitions` field identifies the terms used by a claim, assumption, reasoning
-declaration or another definition. Existing EAL/4 programmes need no changes.
+declaration, qualifier or another definition. Existing EAL/4 programmes need no changes.
 
 ```eal
 language "EAL/4"

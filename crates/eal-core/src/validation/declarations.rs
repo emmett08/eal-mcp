@@ -13,6 +13,7 @@ impl Checker<'_> {
             + p.reasoning.len()
             + p.claims.len()
             + p.arguments.len()
+            + p.qualifiers.len()
             + p.objections.len()
             + 2 * p.patterns.len()
             + p.applications.len()
@@ -52,6 +53,7 @@ impl Checker<'_> {
                 .iter()
                 .map(|(key, value)| (key.as_str(), value.name.as_str(), value.origin.is_some())),
         );
+        records!(p.qualifiers);
         records!(p.objections);
         records!(p.patterns);
         records!(p.applications);
@@ -144,6 +146,7 @@ impl Checker<'_> {
                             || differs!(reasoning)
                             || differs!(claims)
                             || differs!(arguments)
+                            || differs!(qualifiers)
                             || differs!(objections)
                             || differs!(patterns)
                             || differs!(applications)
@@ -199,6 +202,7 @@ impl Checker<'_> {
                         checker.acquisition_bindings();
                         checker.assumptions();
                         checker.reasoning_and_claims();
+                        checker.qualifiers();
                         checker.objection_roles();
                         self.problems
                             .extend(checker.problems.into_iter().map(|mut diagnostic| {

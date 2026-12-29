@@ -43,6 +43,7 @@ pub(super) enum Entity {
     Reasoning(s::Reasoning),
     Claim(Box<s::Claim>),
     Argument(s::Argument),
+    Qualifier(s::Qualifier),
     Objection(s::Objection),
     Pattern(s::Pattern),
     Application(s::Application),
@@ -59,6 +60,7 @@ impl Entity {
             Self::Reasoning(_) => "reasoning",
             Self::Claim(_) => "claim",
             Self::Argument(_) => "argument",
+            Self::Qualifier(_) => "qualifier",
             Self::Objection(_) => "objection",
             Self::Pattern(_) => "pattern",
             Self::Application(_) => "application",
@@ -75,6 +77,7 @@ impl Entity {
             Self::Reasoning(v) => &v.name,
             Self::Claim(v) => &v.name,
             Self::Argument(v) => &v.name,
+            Self::Qualifier(v) => &v.name,
             Self::Objection(v) => &v.name,
             Self::Pattern(v) => &v.name,
             Self::Application(v) => &v.name,
@@ -91,6 +94,7 @@ impl Entity {
             Self::Reasoning(v) => v.name = name,
             Self::Claim(v) => v.name = name,
             Self::Argument(v) => v.name = name,
+            Self::Qualifier(v) => v.name = name,
             Self::Objection(v) => v.name = name,
             Self::Pattern(v) => v.name = name,
             Self::Application(v) => v.name = name,
@@ -105,6 +109,7 @@ impl Entity {
             Self::Claim(v) => &v.definitions,
             Self::Assumption(v) => &v.definitions,
             Self::Reasoning(v) => &v.definitions,
+            Self::Qualifier(v) => &v.definitions,
             _ => &[],
         };
         for name in definitions {
@@ -164,6 +169,12 @@ impl Entity {
                     add(n, "claim", true);
                 }
                 if let Some(n) = &v.binding {
+                    add(n, "evidence", false);
+                }
+            }
+            Self::Qualifier(v) => {
+                add(&v.target, &v.target_kind, false);
+                for n in &v.evidence {
                     add(n, "evidence", false);
                 }
             }

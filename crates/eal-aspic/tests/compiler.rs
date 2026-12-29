@@ -678,3 +678,52 @@ fn reviewed_contrary_generates_a_rebut_without_an_authored_objection() {
     assert_eq!(defeats.len(), 1);
     assert_eq!(defeats[0]["kind"], "rebut");
 }
+
+#[test]
+fn qualifier_evidence_controls_emission_and_remains_an_antecedent() {
+    let source = format!(
+        "{}{}",
+        native_case::SOURCE,
+        r#"
+evidence certificate {
+ tool reader
+ kind test
+ environment lab
+ max_age 60
+ input {"sample":2}
+ require valid
+}
+qualifier Q1 : applicability {
+ statement "The certificate is current."
+ target argument support
+ evidence [certificate]
+}
+"#
+    );
+    let mut case = native_case::case();
+    case["source"] = json!(source);
+    case["records"]["observed"] = native_case::observation(
+        &source,
+        "observed",
+        &case["context"],
+        json!({"passed":true}),
+    );
+    for valid in [false, true, false, true] {
+        case["records"]["certificate"] = native_case::observation(
+            &source,
+            "certificate",
+            &case["context"],
+            json!({"valid":valid}),
+        );
+        let result = compile(&case);
+        let map = &result["source_map"];
+        let route = &map["arguments"]["support"];
+        assert_eq!(route["qualifiers"], json!(["Q1"]));
+        assert_eq!(map["qualifiers"]["Q1"]["target"], "support");
+        assert!(map["qualifiers"]["Q1"]["span"]["line"].is_number());
+        assert_eq!(route["emitted"], valid);
+        assert_eq!(route["antecedents"].as_array().unwrap().len(), 2);
+        assert_eq!(result["formal"]["query_accepted"], valid);
+        assert_eq!(result["authored_claim_status"] == "supported", valid);
+    }
+}

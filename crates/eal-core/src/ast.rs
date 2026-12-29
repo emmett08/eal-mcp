@@ -347,6 +347,16 @@ pub enum DeclarationKind {
         body: Vec<Declaration>,
         otherwise: Option<Vec<Declaration>>,
     },
+    Qualifier {
+        name: String,
+        category: crate::QualifierKind,
+        statement: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        definitions: Vec<String>,
+        target_kind: String,
+        target: String,
+        evidence: Vec<String>,
+    },
     Objection {
         name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]

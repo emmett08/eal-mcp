@@ -254,6 +254,15 @@ pub(crate) fn project(
             .map(|(o, _)| o.clone())
             .collect();
         result["claims"][name] = json!({"status":state,"reasons":reasons,"grounded_label":label,"statement":claim.statement,"environment":claim.environment,"supporting_arguments":supporting,"contested_arguments":contested,"objections":active,"undecided_objections":undecided,"objection_statuses":direct,"source_usable":sources.source_claims[name]["source_usable"],"proposition":super::proposition_value(claim.proposition.as_ref()),"prose_verified":false});
+        let qualifiers: Vec<_> = program
+            .qualifiers
+            .values()
+            .filter(|q| q.target_kind == "claim" && q.target == *name)
+            .map(|q| &q.name)
+            .collect();
+        if !qualifiers.is_empty() {
+            result["claims"][name]["qualifiers"] = json!(qualifiers);
+        }
     }
     for (kind, names) in [
         ("reasoning", program.reasoning.keys().collect::<Vec<_>>()),

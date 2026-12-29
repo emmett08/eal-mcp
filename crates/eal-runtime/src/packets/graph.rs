@@ -146,6 +146,9 @@ impl<'a> Graph<'a> {
                     );
                     if let Some(deps) = entry.get("dependencies") {
                         reached.follow_support(deps, &mut pending)?;
+                        reached
+                            .evidence
+                            .extend(ids(deps.get("qualifier_evidence"), false)?);
                         pending.extend(
                             ids(deps.get("assumptions"), false)?
                                 .into_iter()

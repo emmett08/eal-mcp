@@ -150,6 +150,13 @@ impl Lowerer<'_> {
                 v.premises = self.sequence(&v.premises, record);
                 v.binding = v.binding.as_ref().map(|b| self.scalar(b, record));
             }
+            Entity::Qualifier(v) => {
+                self.bind_definitions(&mut v.definitions, record);
+                v.target = self.scalar(&v.target, record);
+                for name in &mut v.evidence {
+                    *name = self.scalar(name, record);
+                }
+            }
             Entity::Objection(v) => {
                 v.target = self.scalar(&v.target, record);
                 v.evidence = self.sequence(&v.evidence, record);

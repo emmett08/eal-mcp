@@ -41,6 +41,14 @@ macro_rules! vocabulary {
 }
 
 vocabulary!(
+    QualifierKind, "qualifier kind",
+    Scope => "scope",
+    Applicability => "applicability",
+    Strength => "strength",
+    Interpretation => "interpretation",
+);
+
+vocabulary!(
     ReasoningMode, "reasoning mode",
     Deductive => "deductive",
     Inductive => "inductive",
@@ -106,6 +114,8 @@ pub fn describe_annotations(registry: &crate::methods::MethodRegistry) -> Value 
         .collect();
     json!({
         "reasoning_modes": {"values": ReasoningMode::ALL, "method_constraints": constraints},
+        "qualifier_kinds": {"values": QualifierKind::ALL, "targets": ["claim", "reasoning", "argument"],
+            "evidence": {"required": ["applicability"], "optional": ["scope"], "prohibited": ["strength", "interpretation"]}},
         "objection_roles": {"values": ObjectionRole::ALL, "target_kinds": targets},
     })
 }

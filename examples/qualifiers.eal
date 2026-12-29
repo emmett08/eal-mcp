@@ -1,0 +1,39 @@
+// Stipulated readings for the bench test.
+language "EAL/4"
+environment bench {
+  require true
+}
+definition range {
+  statement "The certificate covers readings from 10 mm to 20 mm inclusive."
+}
+context environment bench, kind calculation, max_age 60 {
+  evidence reading {
+    derive record
+    input {"record":{"mm":12}}
+    require mm == 12
+  }
+  evidence calibration {
+    derive record
+    input {"record":{"covered":true}}
+    require covered == true
+  }
+}
+reasoning lowerBound : deductive {
+  method "structured/1"
+  rationale "An indication of 12 mm with at most 2 mm of error implies a length of at least 10 mm."
+}
+claim length {
+  statement "The part is at least 10 mm long."
+  environment bench
+}
+argument measure = [evidence reading] via lowerBound => length
+qualifier Q1 : applicability {
+  statement "The calibration covers this reading and bounds total error by 2 mm."
+  definitions [range]
+  target argument measure
+  evidence [calibration]
+}
+qualifier Q2 : scope {
+  statement "The conclusion concerns the part on this bench at the time of measurement."
+  target claim length
+}

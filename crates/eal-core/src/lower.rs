@@ -375,6 +375,27 @@ impl Builder<'_> {
                     otherwise,
                 }
             }
+            "qualifierDecl" => {
+                let names = self.children(value_id, "qualifiedName");
+                DeclarationKind::Qualifier {
+                    name: self.text(names[0]),
+                    category: self
+                        .annotation(value_id, "UNKNOWN_QUALIFIER_KIND")?
+                        .ok_or_else(|| {
+                            self.error(value_id, "SYNTAX_TREE", "Missing qualifier kind")
+                        })?,
+                    statement: self.string(self.child(value_id, "statementField")?)?,
+                    definitions: self
+                        .children(value_id, "definitionsField")
+                        .into_iter()
+                        .flat_map(|node| self.children(node, "qualifiedName"))
+                        .map(|id| self.text(id))
+                        .collect(),
+                    target_kind: self.text(self.child(value_id, "qualifierTarget")?),
+                    target: self.text(names[1]),
+                    evidence: names[2..].iter().map(|id| self.text(*id)).collect(),
+                }
+            }
             "objectionDecl" => {
                 let kind = self.text(self.child(value_id, "targetKind")?);
                 let target_kind = match kind.as_str() {

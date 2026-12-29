@@ -4,7 +4,7 @@
   ],
   "source_syntax": "EAL/4",
   "syntax": {
-    "notation": "Capitalised placeholders denote values. Fields end at newlines and may appear in any order. Square brackets are literal lists/support groups. Names are unique within lexical modules and argument blocks; dotted names identify lowered declarations. Forward references are allowed. Strings use JSON quoting; comments use // or /* */.",
+    "notation": "Capitalised placeholders denote values. Fields end at newlines and may appear in any order except in a qualifier. Square brackets are literal lists/support groups. Names are unique within lexical modules and argument blocks; dotted names identify lowered declarations. Forward references are allowed. Strings use JSON quoting; comments use // or /* */.",
     "program": "language \"EAL/4\"\nDECLARATIONS",
     "context": "context environment ENV, tool TOOL, max_age SECONDS, kind KIND {\nDECLARATIONS\n}",
     "module": "module NAME {\nDECLARATIONS\n}",
@@ -21,6 +21,7 @@
     "reasoning": "reasoning NAME {\nmethod \"VERSIONED_METHOD_ID\"\nrationale \"TEXT\"\nbacking [EVIDENCE_LIST]\nrequire OUTPUT.FIELD OP SCALAR\n}",
     "claim": "claim NAME {\nstatement \"TEXT\"\nenvironment ENV\nproposition {\nsubject \"ENTITY\"\nquantity \"QUANTITY\"\nunit \"UNIT\"\nscope \"SCOPE\"\nvalid_from \"TIME\"\nvalid_until \"TIME\"\nquery JSON\nresult OUTPUT.FIELD OP SCALAR\n}\n}",
     "argument": "argument NAME = [evidence EVIDENCE_LIST, assumptions ASSUMPTION_LIST, premises CLAIM_LIST] via REASONING => CLAIM binding EVIDENCE",
+    "qualifier": "qualifier NAME : KIND {\nstatement \"TEXT\"\ndefinitions [OPTIONAL_NAME_LIST]\ntarget TARGET_KIND TARGET_NAME\nevidence [EVIDENCE_LIST]\n}",
     "objection_with_role": "objection NAME : ROLE = [evidence EVIDENCE_LIST, premises CLAIM_LIST] -x> TARGET_KIND TARGET_NAME",
     "objection": "objection NAME = [evidence EVIDENCE_LIST, premises CLAIM_LIST] -x> TARGET_KIND TARGET_NAME",
     "pattern": "pattern NAME(c: claim, r: reasoning, e: evidence) = [evidence e] via r => c",
@@ -68,6 +69,9 @@
   },
   "reasoning_modes": {
     "meaning": "The optional mode classifies the warrant. The method selects the computation. Where method_constraints lists a method, its explicit mode must match. structured/1 accepts any mode and checks authored support only. A deductive label alone establishes no proof. Omit the mode if the source leaves it unspecified."
+  },
+  "qualifier_kinds": {
+    "meaning": "A qualifier targets a claim, reasoning declaration or argument. Applicability requires all listed evidence. Scope may also require evidence. Strength and interpretation preserve the stated limit without changing support or priority."
   },
   "objection_roles": {
     "meaning": "An optional role classifies the challenge. An underminer questions an assumption or a claim used as a premise. An undercutter challenges the warrant or a particular argument. A rebuttal challenges a claim. Omit the role for a reply targeting another objection. Roles are explicit. Identifiers carry no role. The ASPIC+ compiler derives attacks from the existing translation and reviewed directives. A rebuttal label alone never declares a contrary."
@@ -308,7 +312,7 @@
     "meaning": "Where declared, arguments carry reasoning_mode and objections carry role. A decision-focused projection retains bounded authored statements and explicit prose_verified qualifications for selected and premise claims, checked method outputs, assumption applicability times and bounded field-level evidence failures. Formal support does not verify authored prose. Read complete for computation and summary_complete for packet coverage. Method require_results follow declaration order. A comparable failed test gives not_met. An undecidable test gives unresolved. Check require_omitted and the packet omission counts. Complete source, acquisition values and trace identities remain in host state. Numeric method results are exposed through declared output contracts, not by copying raw tool records."
   },
   "registered_assessment": "The developer registers exact EAL source and selected claims once. Later sessions identify an entry and claim; the host plans all relevant argument routes, reuses eligible observations at their original age, collects missing evidence, evaluates the declared methods and returns a bounded packet. Model-facing registered MCP calls require a trusted launcher --known-entry allowlist and use registered context. A text-only model can receive this packet from ModelContextAdapter without tool or native reasoning calls.",
-  "acquisition_plan": "eal_plan(source, claim) computes the complete potentially decisive evidence closure, including bindings, alternative arguments, transitive premises, backing, assumption validation, objections and defences. Optional reasoning_modes and objection_roles map reachable identifiers to explicit annotations. eal_execute collects and assesses this program with operator-granted tools; separate collect/reason calls remain available.",
+  "acquisition_plan": "eal_plan(source, claim) computes the complete potentially decisive evidence closure, including bindings, alternative arguments, transitive premises, qualifier evidence, backing, assumption validation, objections and defences. Optional reasoning_modes and objection_roles map reachable identifiers to explicit annotations. eal_execute collects and assesses this program with operator-granted tools; separate collect/reason calls remain available.",
   "revision_advice": {
     "mcp": "eal_suggest_revisions(source, claim, assessment_id, required_evidence?, necessary_conditions?, max_suggestions?)",
     "scope": "Operator only. Read the retained assessment against its exact source. This tool never collects evidence, edits source or authorises completion.",

@@ -119,9 +119,16 @@ pub(super) fn translate(
 ) -> Result<(Value, Value), AspicError> {
     let mut state = Translation::new(program, records, assessment, options.goal)?;
     // Preserve authored terminology only in the source map. It creates no atoms.
-    for key in ["definitions", "definition_references"] {
+    for key in ["definitions", "definition_references", "qualifiers"] {
         if let Some(value) = assessment.get(key) {
             state.mapping[key] = value.clone();
+        }
+    }
+    for name in program.qualifiers.keys() {
+        let item = &mut state.mapping["qualifiers"][name];
+        item["span"] = location(program, name);
+        if let Some(file) = program.source_files.get(name) {
+            item["source_file"] = json!(file);
         }
     }
     state.observations()?;

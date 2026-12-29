@@ -495,6 +495,18 @@ pub trait EALVisitor<'input>: ParseTreeVisitor<'input,EALParserContextType>{
 	fn visit_definitionsField(&mut self, ctx: &DefinitionsFieldContext<'input>) { self.visit_children(ctx) }
 
 	/**
+	 * Visit a parse tree produced by {@link EALParser#qualifierDecl}.
+	 * @param ctx the parse tree
+	 */
+	fn visit_qualifierDecl(&mut self, ctx: &QualifierDeclContext<'input>) { self.visit_children(ctx) }
+
+	/**
+	 * Visit a parse tree produced by {@link EALParser#qualifierTarget}.
+	 * @param ctx the parse tree
+	 */
+	fn visit_qualifierTarget(&mut self, ctx: &QualifierTargetContext<'input>) { self.visit_children(ctx) }
+
+	/**
 	 * Visit a parse tree produced by {@link EALParser#annotation}.
 	 * @param ctx the parse tree
 	 */
@@ -1152,6 +1164,22 @@ pub trait EALVisitorCompat<'input>:ParseTreeVisitorCompat<'input, Node= EALParse
 		}
 
 	/**
+	 * Visit a parse tree produced by {@link EALParser#qualifierDecl}.
+	 * @param ctx the parse tree
+	 */
+		fn visit_qualifierDecl(&mut self, ctx: &QualifierDeclContext<'input>) -> Self::Return {
+			self.visit_children(ctx)
+		}
+
+	/**
+	 * Visit a parse tree produced by {@link EALParser#qualifierTarget}.
+	 * @param ctx the parse tree
+	 */
+		fn visit_qualifierTarget(&mut self, ctx: &QualifierTargetContext<'input>) -> Self::Return {
+			self.visit_children(ctx)
+		}
+
+	/**
 	 * Visit a parse tree produced by {@link EALParser#annotation}.
 	 * @param ctx the parse tree
 	 */
@@ -1567,6 +1595,16 @@ where
 
 	fn visit_definitionsField(&mut self, ctx: &DefinitionsFieldContext<'input>){
 		let result = <Self as EALVisitorCompat>::visit_definitionsField(self, ctx);
+        *<Self as ParseTreeVisitorCompat>::temp_result(self) = result;
+	}
+
+	fn visit_qualifierDecl(&mut self, ctx: &QualifierDeclContext<'input>){
+		let result = <Self as EALVisitorCompat>::visit_qualifierDecl(self, ctx);
+        *<Self as ParseTreeVisitorCompat>::temp_result(self) = result;
+	}
+
+	fn visit_qualifierTarget(&mut self, ctx: &QualifierTargetContext<'input>){
+		let result = <Self as EALVisitorCompat>::visit_qualifierTarget(self, ctx);
         *<Self as ParseTreeVisitorCompat>::temp_result(self) = result;
 	}
 

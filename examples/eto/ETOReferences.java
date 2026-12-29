@@ -53,6 +53,9 @@ public final class ETOReferences {
 
     private final Map<Site, Location> labels = new HashMap<>();
     private final Map<String, Location> definitions = new HashMap<>();
+    // Only claims may look ahead, and only as far as their own subtree extends.
+    private final Map<Site, Integer> subtreeEnd = new HashMap<>();
+    private final Map<String, Location> localOwners = new HashMap<>();
     private final List<Link> links = new ArrayList<>();
 
     private ETOReferences() {}
@@ -63,7 +66,9 @@ public final class ETOReferences {
         var index = new ETOReferences();
         for (var source : sources) {
             var tree = parse(source);
-            // A local mention can precede its label, but a definition must precede its use.
+            index.localOwners.clear();
+            var ancestors = new ArrayList<Site>();
+            ancestors.add(new Site(source.file(), tree.root().start.getText()));
             index.declare(source.file(), tree.root().start);
             int depth = 0;
             for (var entry : tree.entry()) {
@@ -71,7 +76,24 @@ public final class ETOReferences {
                 if (next > depth + 1) throw error(source.file(), entry.start, "skipped indentation level");
                 depth = next;
                 index.declare(source.file(), entry.start);
+                while (ancestors.size() > depth) {
+                    index.subtreeEnd.put(ancestors.remove(ancestors.size() - 1), entry.start.getLine());
+                }
+                var site = new Site(source.file(), entry.start.getText());
+                ancestors.add(site);
+                if (entry.start.getType() == ETOLexer.DEFINITION) {
+                    String owner = registered.get(site);
+                    if (entry.body().annotation() != null) {
+                        for (var ref : entry.body().annotation().reference()) {
+                            if (ref instanceof ETOParser.DefinitionDeclarationContext def) {
+                                owner = def.TOPIC().getText() + "." + def.NAME().getText();
+                            }
+                        }
+                    }
+                    if (owner != null) index.localOwners.putIfAbsent(owner, index.labels.get(site));
+                }
             }
+            for (var ancestor : ancestors) index.subtreeEnd.put(ancestor, Integer.MAX_VALUE);
             index.visit(source.file(), tree.root().start, tree.root().body(), registered, titles);
             for (var entry : tree.entry()) {
                 index.visit(source.file(), entry.start, entry.body(), registered, titles);
@@ -116,7 +138,14 @@ public final class ETOReferences {
                     owner = key;
                 } else if (ref instanceof ETOParser.DefinitionUseContext use) {
                     String key = use.TOPIC().getText() + "." + use.NAME().getText();
-                    link(from, ref.start, ref.getText(), definitions.get(key));
+                    var to = definitions.get(key);
+                    if (to == null && (label.getType() == ETOLexer.ROOT || label.getType() == ETOLexer.CLAIM)) {
+                        var local = localOwners.get(key);
+                        if (local != null && from.line() < local.line() && local.line() < subtreeEnd.get(site)) {
+                            to = local;
+                        }
+                    }
+                    link(from, ref.start, ref.getText(), to);
                 } else if (definition && ref instanceof ETOParser.EalReferenceContext) {
                     if (hasEalName) throw error(file, ref.start, "ambiguous EAL term");
                     hasEalName = true;

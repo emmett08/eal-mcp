@@ -413,6 +413,16 @@ pub trait EALBaseVisitor<'input>:
             self.visit_children(ctx)
         }
 
+	// Visit a parse tree produced by EALParser#qualifierDecl.
+	fn visit_qualifierdecl(&mut self, ctx: &QualifierDeclContext<'input>) {
+            self.visit_children(ctx)
+        }
+
+	// Visit a parse tree produced by EALParser#qualifierTarget.
+	fn visit_qualifiertarget(&mut self, ctx: &QualifierTargetContext<'input>) {
+            self.visit_children(ctx)
+        }
+
 	// Visit a parse tree produced by EALParser#annotation.
 	fn visit_annotation(&mut self, ctx: &AnnotationContext<'input>) {
             self.visit_children(ctx)

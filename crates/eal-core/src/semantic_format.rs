@@ -55,6 +55,7 @@ pub fn executable_digest(
         "reasoning",
         "claims",
         "arguments",
+        "qualifiers",
         "objections",
         "formal",
     ] {
@@ -483,6 +484,17 @@ fn direct_syntax(program: &s::Program) -> Result<crate::Program> {
                 conclusion: R::Name(value.conclusion.clone()),
                 binding: value.binding.clone().map(R::Name),
             },
+        });
+    }
+    for q in program.qualifiers.values() {
+        push(D::Qualifier {
+            name: q.name.clone(),
+            category: q.category,
+            definitions: q.definitions.clone(),
+            statement: q.statement.clone(),
+            target_kind: q.target_kind.clone(),
+            target: q.target.clone(),
+            evidence: q.evidence.clone(),
         });
     }
     for value in program.objections.values() {

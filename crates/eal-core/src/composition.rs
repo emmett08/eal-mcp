@@ -195,6 +195,7 @@ impl<'a> Lowerer<'a> {
             "reasoning",
             "claim",
             "argument",
+            "qualifier",
             "objection",
             "pattern",
             "application",
@@ -700,6 +701,7 @@ fn entities(program: &s::Program) -> Vec<Entity> {
             .cloned()
             .map(Entity::Argument),
     );
+    values.extend(program.qualifiers.values().cloned().map(Entity::Qualifier));
     values.extend(program.objections.values().cloned().map(Entity::Objection));
     values.extend(program.patterns.values().cloned().map(Entity::Pattern));
     values.extend(

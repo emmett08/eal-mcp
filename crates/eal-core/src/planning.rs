@@ -52,6 +52,8 @@ pub struct EvidencePlan {
     pub reasoning_modes: BTreeMap<String, crate::ReasoningMode>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub objection_roles: BTreeMap<String, crate::ObjectionRole>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub qualifiers: BTreeMap<String, crate::semantic::Qualifier>,
 }
 impl EvidencePlan {
     pub fn evidence_ids(&self) -> Vec<String> {
@@ -152,6 +154,9 @@ impl<'a> EvidencePlanner<'a> {
                     let argument = &self.program.arguments[&name];
                     let environment = &self.program.claims[&argument.conclusion].environment;
                     closure.evidence.extend(argument.evidence.iter().cloned());
+                    for q in self.program.qualifiers_for(argument) {
+                        closure.evidence.extend(q.evidence.iter().cloned());
+                    }
                     closure.reasoning.insert(argument.reasoning.clone());
                     closure.evidence.extend(
                         self.program.reasoning[&argument.reasoning]
@@ -233,6 +238,18 @@ impl<'a> EvidencePlanner<'a> {
             .collect();
         Ok(EvidencePlan {
             claim: target.into(),
+            qualifiers: self
+                .program
+                .qualifiers
+                .iter()
+                .filter(|(_, q)| match q.target_kind.as_str() {
+                    "claim" => closure.claims.contains(&q.target),
+                    "reasoning" => closure.reasoning.contains(&q.target),
+                    "argument" => closure.arguments.contains(&q.target),
+                    _ => false,
+                })
+                .map(|(k, q)| (k.clone(), q.clone()))
+                .collect(),
             reasoning_modes: closure
                 .reasoning
                 .iter()

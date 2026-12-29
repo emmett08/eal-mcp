@@ -12,6 +12,7 @@ mod directives;
 mod graph;
 mod predicates;
 mod pure_computation;
+mod qualifiers;
 mod references;
 mod resources;
 mod time;
@@ -79,6 +80,7 @@ pub fn validate(program: &Program, registry: &MethodRegistry) -> Vec<Diagnostic>
     checker.assumptions();
     checker.reasoning_and_claims();
     checker.arguments();
+    checker.qualifiers();
     checker.objections();
     checker.objection_roles();
     checker.directives();

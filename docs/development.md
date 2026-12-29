@@ -192,8 +192,12 @@ var links = ETOReferences.resolve(List.of(meter, review), Map.of(),
         Map.of("Meter", meter.file()));
 ```
 
-- A `def:` tag declares one name on a D entry. A `uses:` tag on any entry,
-  including another D, must resolve to an earlier owner. Registering owners
+- A `def:` tag declares one name on a D entry. A `uses:` tag normally
+  requires an earlier owner. A claim may also introduce a term defined in
+  its own indented subtree, including a nested supporting argument. The
+  exception ends at the next entry at the same or a lower indentation
+  level, or at the file boundary. It applies to explicit and registered
+  owners. A definition must still follow every definition it cites. Registering owners
   after checking each group excludes cycles among definitions. Duplicate
   labels in a file, repeated references in a group, duplicate owners and
   unresolved targets fail resolution.

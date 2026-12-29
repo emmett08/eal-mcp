@@ -81,17 +81,34 @@ impl SourceState<'_> {
             let method = &self.program.reasoning[&argument.reasoning];
             let mut reasons = vec![];
             let mut computation = json!({"status":methods::MethodResultStatus::NotRun,"method":method.method,"reasons":["Required sources are unavailable or out of scope"],"details":{}});
-            let dependencies = json!({"evidence":argument.evidence,"assumptions":argument.assumptions,"premises":argument.premises,"reasoning":argument.reasoning});
+            let mut dependencies = json!({"evidence":argument.evidence,"assumptions":argument.assumptions,"premises":argument.premises,"reasoning":argument.reasoning});
             let mut premise_entries = vec![];
             for premise in &argument.premises {
                 let mut entry = self.claim(premise)?;
                 entry["id"] = json!(premise);
                 premise_entries.push(entry);
             }
-            let source_available = argument
-                .evidence
-                .iter()
-                .all(|e| status(self.result, "evidence", e) == "available")
+            // Additional conditions restrict this application. They must never
+            // become operands of the reasoning method or substitute for its grounds.
+            let mut applicable = true;
+            let mut qualifiers = Vec::new();
+            let mut guards = std::collections::BTreeSet::new();
+            for q in self.program.qualifiers_for(&argument) {
+                let state = status(self.result, "qualifiers", &q.name);
+                applicable &= matches!(state, "declared" | "satisfied");
+                reasons.push(format!("Qualifier {} is {}", name_repr(&q.name), state));
+                qualifiers.push(&q.name);
+                guards.extend(q.evidence.iter());
+            }
+            if !qualifiers.is_empty() {
+                dependencies["qualifiers"] = json!(qualifiers);
+                dependencies["qualifier_evidence"] = json!(guards);
+            }
+            let source_available = applicable
+                && argument
+                    .evidence
+                    .iter()
+                    .all(|e| status(self.result, "evidence", e) == "available")
                 && argument
                     .assumptions
                     .iter()
