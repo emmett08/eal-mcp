@@ -50,6 +50,8 @@ ASPIC   : 'aspic:'  -> mode(PROJECT) ;
 DELP    : 'delp:'   -> mode(PROJECT) ;
 ADF     : 'adf:'    -> mode(PROJECT) ;
 CP      : 'cp:'     -> mode(PROJECT) ;
+MCMAS    : 'mcmas:'    -> mode(PROJECT) ;
+MUTATION : 'mutation:' -> mode(PROJECT) ;
 DEF     : 'def:'    -> mode(PROJECT) ;
 USES    : 'uses:'   -> mode(PROJECT) ;
 DJL     : 'djl:'    -> mode(PROJECT) ;
@@ -60,6 +62,7 @@ KNOWLEDGE : 'knowledge:' -> mode(PROJECT) ;
 // Inside a group, spaces around a reserved colon must not hide a bad reference.
 fragment BINDING
     : [dD][eE][fF] | [uU][sS][eE][sS]
+    | [mM][cC][mM][aA][sS] | [mM][uU][tT][aA][tT][iI][oO][nN]
     | [dD][jJ][lL] | [eE][jJ][lL] | [kK][nN][oO][wW][lL][eE][dD][gG][eE]
     ;
 fragment METHOD : 'alloy' | 'aba' | 'aspic' | 'delp' | 'adf' | 'cp' ;

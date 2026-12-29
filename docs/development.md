@@ -115,6 +115,8 @@ The parser preserves the order and kind of each reference. It exposes
 | Default Justification Logic | `djl:argument.trialTransfer` | `djlReference` |
 | Constraint programming | `cp:meter.testSelection` | `cpReference` |
 | Lean | `lean:Meter.bound` | `leanReference` |
+| Temporal and epistemic model checking (MCMAS) | `mcmas:meter.AtChoice` | `mcmasReference` |
+| Assumption mutation testing | `mutation:meter.DropClock` | `mutationReference` |
 
 Use `topic.name` for each method except Lean. The same form applies to
 `eal:`, `finite:`, `knowledge:`, `ejl:`, `def:` and `uses:`. A topic matches `[a-z][a-z0-9-]*`.
@@ -129,6 +131,25 @@ the second names a check. The ASPIC+ reference identifies the objection.
 ```text
 C₁ The display may retain an earlier sample (alloy:meter.staleSample, alloy:meter.checkAge, aspic:meter.freshnessAttack).
 ```
+
+Use `mcmas:` to identify a question about what an agent can distinguish at a
+decision point. Use `mutation:` to identify the result of removing, weakening,
+reversing or substituting a premise. For example, a later timestamp can
+distinguish two histories that looked identical when the engineer had to act.
+
+```text
+C₁ The initial reading alone cannot establish freshness (mcmas:meter.AtChoice).
+    W₁ The timestamp establishes freshness only if the clocks agree (mutation:meter.DropClock, aspic:meter.freshnessAttack).
+    Q₁ The later record distinguishes the histories at review (mcmas:meter.AtReview).
+```
+
+Keep the prefix as part of the target identity. A consumer should resolve a
+reference against the evidence for that method, revision and source occurrence.
+For MCMAS, retain the model, decision point, formula and answer. For mutation,
+retain the premise, intervention, control and observed consequence. Either
+reference can identify a counterexample. The parser preserves the reference
+without determining the result. Existing `finite:` targets retain their original
+kind. Migrate one only after checking its evidence and every dependent use.
 
 A `djl:` reference identifies an external analysis of the reasons for a
 claim or warrant and the effects of objections. The `knowledge:` alternative
