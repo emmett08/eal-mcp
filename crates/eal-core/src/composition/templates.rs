@@ -11,6 +11,7 @@ fn declaration_name(value: &DeclarationKind) -> Option<(&str, &str)> {
         DeclarationKind::Reasoning { name, .. } => (name, "reasoning"),
         DeclarationKind::Claim { name, .. } => (name, "claim"),
         DeclarationKind::Argument { name, .. } => (name, "argument"),
+        DeclarationKind::Qualifier { name, .. } => (name, "qualifier"),
         DeclarationKind::Objection { name, .. } => (name, "objection"),
         DeclarationKind::Pattern { name, .. } => (name, "pattern"),
         DeclarationKind::Application { name, .. } => (name, "application"),

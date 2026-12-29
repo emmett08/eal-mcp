@@ -31,7 +31,7 @@ pub fn describe_language(registry: &MethodRegistry) -> Result<Value, String> {
     guide["method_registry_fingerprint"] = json!(registry.fingerprint());
     guide["typed_bindings"] = propositions::describe_bindings(registry);
     let mut annotations = eal_core::describe_annotations(registry);
-    for key in ["reasoning_modes", "objection_roles"] {
+    for key in ["reasoning_modes", "objection_roles", "qualifier_kinds"] {
         annotations[key]["meaning"] = guide[key]["meaning"].take();
         guide[key] = annotations[key].take();
     }

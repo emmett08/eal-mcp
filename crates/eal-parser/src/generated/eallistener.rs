@@ -815,6 +815,26 @@ fn enter_definitionsField(&mut self, _ctx: &DefinitionsFieldContext<'input>) { }
  */
 fn exit_definitionsField(&mut self, _ctx: &DefinitionsFieldContext<'input>) { }
 /**
+ * Enter a parse tree produced by {@link EALParser#qualifierDecl}.
+ * @param ctx the parse tree
+ */
+fn enter_qualifierDecl(&mut self, _ctx: &QualifierDeclContext<'input>) { }
+/**
+ * Exit a parse tree produced by {@link EALParser#qualifierDecl}.
+ * @param ctx the parse tree
+ */
+fn exit_qualifierDecl(&mut self, _ctx: &QualifierDeclContext<'input>) { }
+/**
+ * Enter a parse tree produced by {@link EALParser#qualifierTarget}.
+ * @param ctx the parse tree
+ */
+fn enter_qualifierTarget(&mut self, _ctx: &QualifierTargetContext<'input>) { }
+/**
+ * Exit a parse tree produced by {@link EALParser#qualifierTarget}.
+ * @param ctx the parse tree
+ */
+fn exit_qualifierTarget(&mut self, _ctx: &QualifierTargetContext<'input>) { }
+/**
  * Enter a parse tree produced by {@link EALParser#annotation}.
  * @param ctx the parse tree
  */

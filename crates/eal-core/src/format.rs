@@ -431,6 +431,31 @@ fn declaration_source(output: &mut String, declaration: &Declaration, depth: usi
                 block_source(output, otherwise, depth);
             }
         }
+        DeclarationKind::Qualifier {
+            name,
+            category,
+            statement,
+            definitions,
+            target_kind,
+            target,
+            evidence,
+        } => {
+            writeln!(output, "qualifier {name} : {category} {{").unwrap();
+            indent(output, depth + 1);
+            writeln!(output, "statement {}", quote(statement)).unwrap();
+            if !definitions.is_empty() {
+                indent(output, depth + 1);
+                writeln!(output, "definitions [{}]", definitions.join(", ")).unwrap();
+            }
+            indent(output, depth + 1);
+            writeln!(output, "target {target_kind} {target}").unwrap();
+            if !evidence.is_empty() {
+                indent(output, depth + 1);
+                writeln!(output, "evidence [{}]", evidence.join(", ")).unwrap();
+            }
+            indent(output, depth);
+            writeln!(output, "}}").unwrap();
+        }
         DeclarationKind::Objection {
             name,
             role,

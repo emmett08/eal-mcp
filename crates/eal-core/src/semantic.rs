@@ -159,6 +159,17 @@ pub struct Application {
     pub arguments: Vec<PatternBinding>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Qualifier {
+    pub name: String,
+    pub category: crate::QualifierKind,
+    pub statement: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub definitions: Vec<String>,
+    pub target_kind: String,
+    pub target: String,
+    pub evidence: Vec<String>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Objection {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -204,6 +215,8 @@ pub struct Program {
     pub reasoning: IndexMap<String, Reasoning>,
     pub claims: IndexMap<String, Claim>,
     pub arguments: IndexMap<String, Argument>,
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub qualifiers: IndexMap<String, Qualifier>,
     pub objections: IndexMap<String, Objection>,
     pub patterns: IndexMap<String, Pattern>,
     pub applications: IndexMap<String, Application>,
@@ -233,8 +246,24 @@ impl Program {
             .map(|v| (&v.name, &v.definitions))
             .chain(self.assumptions.values().map(|v| (&v.name, &v.definitions)))
             .chain(self.reasoning.values().map(|v| (&v.name, &v.definitions)))
+            .chain(self.qualifiers.values().map(|v| (&v.name, &v.definitions)))
             .filter(|(_, names)| !names.is_empty())
             .map(|(name, names)| (name.as_str(), names.as_slice()))
+    }
+
+    /// A route inherits qualifications from its conclusion and warrant.
+    pub fn qualifiers_for<'a>(
+        &'a self,
+        route: &'a Argument,
+    ) -> impl Iterator<Item = &'a Qualifier> {
+        self.qualifiers
+            .values()
+            .filter(move |q| match q.target_kind.as_str() {
+                "argument" => q.target == route.name,
+                "claim" => q.target == route.conclusion,
+                "reasoning" => q.target == route.reasoning,
+                _ => false,
+            })
     }
 
     pub fn empty(language: String, source_digest: String, limits: ExecutionLimits) -> Self {
@@ -250,6 +279,7 @@ impl Program {
             reasoning: IndexMap::new(),
             claims: IndexMap::new(),
             arguments: IndexMap::new(),
+            qualifiers: IndexMap::new(),
             objections: IndexMap::new(),
             patterns: IndexMap::new(),
             applications: IndexMap::new(),

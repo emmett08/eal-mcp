@@ -288,6 +288,9 @@ fn include_routes(
             "binding":a.binding, "evidence":a.evidence, "premises":a.premises, "assumptions":a.assumptions,
             "reasoning":a.reasoning
         });
+        for q in program.qualifiers_for(a) {
+            report["qualifiers"][&q.name] = assessment["qualifiers"][&q.name].clone();
+        }
     }
     for id in &closure.assumptions {
         let a = &assessment["assumptions"][id];

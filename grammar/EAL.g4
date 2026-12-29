@@ -6,7 +6,7 @@ declaration
     : contextDecl | moduleDecl | importDecl | environmentDecl | toolDecl
     | evidenceDecl | assumptionDecl | reasoningDecl | claimDecl | argumentDecl
     | objectionDecl | patternDecl | applicationDecl | patternGuard
-    | argumentationDirective | definitionDecl
+    | argumentationDirective | definitionDecl | qualifierDecl
     ;
 moduleDecl : 'module' qualifiedName '{' NL* (declaration NL*)* '}' ;
 importDecl : 'import' STRING 'as' identifier lineEnd ;
@@ -140,7 +140,7 @@ identifier
     | 'strict' | 'rank' | 'contrary' | 'reviewed' | 'to' | 'context' | 'via'
     | 'module' | 'import' | 'as' | 'transfer' | 'from' | 'assuming'
     | 'derive' | 'bind' | 'decreases' | 'when' | 'else' | 'head' | 'tail' | 'prefer' | 'over'
-    | 'definition' | 'definitions'
+    | 'definition' | 'definitions' | 'qualifier' | 'target'
     ;
 lineEnd : NL+ | EOF ;
 
@@ -150,6 +150,12 @@ definitionField : statementField | definitionsField ;
 definitionsField
     : 'definitions' '[' NL* qualifiedName (',' NL* qualifiedName)* NL* ']' lineEnd
     ;
+
+// A named qualification applies to a conclusion, a warrant or one route.
+qualifierDecl : 'qualifier' qualifiedName annotation '{' NL*
+    statementField definitionsField? 'target' qualifierTarget qualifiedName lineEnd
+    ('evidence' '[' NL* qualifiedName (',' NL* qualifiedName)* NL* ']' lineEnd)? '}' ;
+qualifierTarget : 'claim' | 'reasoning' | 'argument' ;
 
 // Lowering checks each annotation against its declaration's vocabulary.
 annotation : ':' identifier ;

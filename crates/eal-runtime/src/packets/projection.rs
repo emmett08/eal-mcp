@@ -134,6 +134,14 @@ impl AssessmentPacketBuilder {
             projected.insert("binding".into(), trace);
         }
         if let Some(deps) = item.get("dependencies").and_then(Value::as_object) {
+            if deps.contains_key("qualifiers") {
+                result["qualifiers"] = json!(counted_prefix(
+                    ids(deps.get("qualifiers"), false)?,
+                    16,
+                    omitted,
+                    "argument_qualifiers"
+                ));
+            }
             result["premises"] = json!(counted_prefix(
                 ids(deps.get("premises"), false)?,
                 16,

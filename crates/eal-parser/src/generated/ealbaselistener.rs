@@ -984,6 +984,30 @@ pub trait EALBaseListener<'input>:
      * Enter a parse tree produced by \{@link EALBaseParser#s}.
      * @param ctx the parse tree
      */
+    fn enter_qualifierdecl(&mut self, _ctx: &QualifierDeclContext<'input>) {}
+    /**
+     * Exit a parse tree produced by \{@link  EALBaseParser#s}.
+     * @param ctx the parse tree
+     */
+    fn exit_qualifierdecl(&mut self, _ctx: &QualifierDeclContext<'input>) {}
+
+
+    /**
+     * Enter a parse tree produced by \{@link EALBaseParser#s}.
+     * @param ctx the parse tree
+     */
+    fn enter_qualifiertarget(&mut self, _ctx: &QualifierTargetContext<'input>) {}
+    /**
+     * Exit a parse tree produced by \{@link  EALBaseParser#s}.
+     * @param ctx the parse tree
+     */
+    fn exit_qualifiertarget(&mut self, _ctx: &QualifierTargetContext<'input>) {}
+
+
+    /**
+     * Enter a parse tree produced by \{@link EALBaseParser#s}.
+     * @param ctx the parse tree
+     */
     fn enter_annotation(&mut self, _ctx: &AnnotationContext<'input>) {}
     /**
      * Exit a parse tree produced by \{@link  EALBaseParser#s}.

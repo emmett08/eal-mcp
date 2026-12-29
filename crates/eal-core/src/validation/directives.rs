@@ -22,6 +22,7 @@ impl Checker<'_> {
         table!(p.reasoning, "reasoning");
         table!(p.claims, "claim");
         table!(p.arguments, "argument");
+        table!(p.qualifiers, "qualifier");
         table!(p.objections, "objection");
         table!(p.patterns, "pattern");
         for name in p.applications.keys() {

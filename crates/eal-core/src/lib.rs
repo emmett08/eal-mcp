@@ -26,7 +26,7 @@ pub const LANGUAGE: &str = "EAL/4";
 
 pub use limits::ExecutionLimits;
 
-pub use annotations::{ObjectionRole, ReasoningMode, describe_annotations};
+pub use annotations::{ObjectionRole, QualifierKind, ReasoningMode, describe_annotations};
 pub use ast::*;
 pub use eal_parser::ParseLimits;
 pub use lower::{CoreError, lower};

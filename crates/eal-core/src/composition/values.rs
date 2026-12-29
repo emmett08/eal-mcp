@@ -378,6 +378,23 @@ pub(super) fn entity(
                 })
                 .collect(),
         }),
+        DeclarationKind::Qualifier {
+            name,
+            category,
+            statement,
+            definitions,
+            target_kind,
+            target,
+            evidence,
+        } => Entity::Qualifier(s::Qualifier {
+            name: name.clone(),
+            category: *category,
+            statement: statement.clone(),
+            definitions: definitions.clone(),
+            target_kind: target_kind.clone(),
+            target: target.clone(),
+            evidence: evidence.clone(),
+        }),
         DeclarationKind::Objection {
             name,
             role,
@@ -482,6 +499,9 @@ pub(super) fn insert(program: &mut s::Program, value: Entity) {
         Entity::Argument(v) => {
             program.arguments.insert(v.name.clone(), v);
         }
+        Entity::Qualifier(v) => {
+            program.qualifiers.insert(v.name.clone(), v);
+        }
         Entity::Objection(v) => {
             program.objections.insert(v.name.clone(), v);
         }
@@ -540,6 +560,7 @@ pub fn pattern_metadata(
                 | DeclarationKind::Evidence { .. }
                 | DeclarationKind::Assumption { .. }
                 | DeclarationKind::Reasoning { .. }
+                | DeclarationKind::Qualifier { .. }
                 | DeclarationKind::Objection { role: Some(_), .. }
                 | DeclarationKind::Claim { .. } => {
                     let value = entity(declaration, defaults)?;

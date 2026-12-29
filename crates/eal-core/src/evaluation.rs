@@ -193,6 +193,24 @@ fn evaluate_owned(
     )? {
         result["evidence"][&name] = verdict.entry;
     }
+    for (name, q) in &program.qualifiers {
+        let missing: Vec<_> = q
+            .evidence
+            .iter()
+            .filter(|e| status(&result, "evidence", e) != "available")
+            .collect();
+        let state = if q.evidence.is_empty() {
+            "declared"
+        } else if missing.is_empty() {
+            "satisfied"
+        } else {
+            "unavailable"
+        };
+        let mut record = json!(q);
+        record["status"] = json!(state);
+        record["unavailable_evidence"] = json!(missing);
+        result["qualifiers"][name] = record;
+    }
     assess_local_declarations(program, instant, &mut result)?;
     let sources = arguments::assess_source_claims(program, records, &mut result, registry)?;
     result["complete"] = json!(!result["arguments"].as_object().unwrap().values().any(

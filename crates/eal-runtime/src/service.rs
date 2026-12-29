@@ -255,6 +255,9 @@ impl ReasoningService {
         if !plan.reasoning_modes.is_empty() {
             result["reasoning_modes"] = json!(plan.reasoning_modes);
         }
+        if !plan.qualifiers.is_empty() {
+            result["qualifiers"] = json!(plan.qualifiers);
+        }
         if !plan.objection_roles.is_empty() {
             result["objection_roles"] = json!(plan.objection_roles);
         }
@@ -469,6 +472,9 @@ impl ReasoningService {
             "objections",
         ] {
             selected[key] = assessment.get(key).cloned().unwrap_or(Value::Null);
+        }
+        if let Some(qualifiers) = assessment.get("qualifiers") {
+            selected["qualifiers"] = qualifiers.clone();
         }
         Ok(selected)
     }
