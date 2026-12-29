@@ -271,6 +271,26 @@ public final class ETOGrammarTest {
     }
 
     private static void checkNavigation() {
+        var nested = new ETOReferences.Source("preface.eto", """
+                C₁ Evidence supports a choice (uses:p.Evidence, uses:p.Decision).
+                    D₁ Evidence (def:p.Evidence).
+                    C₂ A decision (uses:p.Decision).
+                        D₂ Decision (def:p.Decision, uses:p.Evidence).
+                """);
+        var forward = ETOReferences.resolve(List.of(nested), Map.of(), Map.of());
+        if (!forward.stream().map(l -> l.to().line()).toList().equals(List.of(2, 4, 4, 2))) {
+            throw new AssertionError("Claim subtree links or order changed " + forward);
+        }
+        var local = new ETOReferences.Source("local.eto", "C₁ x (uses:p.A).\n    D₁ y.");
+        var owner = new ETOReferences.Site(local.file(), "D1");
+        if (!ETOReferences.resolve(List.of(local), Map.of(owner, "p.A"), Map.of())
+                .get(0).to().site().equals(owner)) throw new AssertionError("Registered descendant");
+        try {
+            ETOReferences.resolve(List.of(local, new ETOReferences.Source("later.eto", "C₁ y\n    D₁ z (def:p.A).")), Map.of(), Map.of());
+            throw new AssertionError("Accepted a later file");
+        } catch (IllegalArgumentException expected) {
+            if (!expected.getMessage().startsWith("local.eto:")) throw expected;
+        }
         var meter = new ETOReferences.Source("lab/meter.eto", """
                 C₁ The reading is within range.
                     D₂ Range means 0 to 10 V (eal:rig.Range).
@@ -304,7 +324,10 @@ public final class ETOGrammarTest {
                 "C₁ x\n    D₁ y (def:a.B).\n    D₂ z (def:a.B).",
                 "C₁ x\n    D₁ y (eal:a.B, eal:a.C).",
                 "C₁ x\n    D₁ y (def:a.B).\n    Q₁ z (uses:a.B, uses:a.B).",
-                "C₁ x (uses:a.B).\n    D₁ y (def:a.B).", "C₁ x (uses:missing.B).",
+                "C₁ x\n    G₁ x (uses:a.B).\n    D₁ y (def:a.B).", "C₁ x (uses:missing.B).",
+                "C₁ x\n    C₂ x (uses:a.B).\n    D₁ y (def:a.B).",
+                "C₁ x\n    C₂ x (uses:a.B).\n    C₃ z\n        D₁ y (def:a.B).",
+                "C₁ x\n    D₁ y (def:a.A, uses:a.B).\n    D₂ z (def:a.B, uses:a.A).",
                 "C₁ x\n    D₁ y (eal:a.B).\n    W₁ z (uses:a.B).",
                 "C₁ x\n    D₁ y (def:a.B).\n    W₁ z (uses:b.B).",
                 "C₁ x (ejl:lab.Sample, ejl:lab.Sample).",
