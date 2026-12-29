@@ -17,6 +17,7 @@ public final class ETOGrammarTest {
         checkManuscriptAnchors();
         checkBindings();
         checkFormalReferences();
+        checkDiscoveryReferences();
         checkJustificationAndKnowledge();
         checkEjlAnchors();
         checkNavigation();
@@ -106,7 +107,8 @@ public final class ETOGrammarTest {
             throw new AssertionError("Unexpected definition links " + links);
         }
 
-        for (String tag : List.of("alloy", "aba", "aspic", "delp", "adf", "cp", "djl", "knowledge")) {
+        for (String tag : List.of("alloy", "aba", "aspic", "delp", "adf", "cp", "djl", "knowledge",
+                "mcmas", "mutation")) {
             parse("C₁ Compare δ" + tag + ":x and my" + tag + ":y.");
             parse("C₁ A term such as " + tag + ": its meaning depends on context.");
             for (String target : List.of("", "name", "Meter.W1", "meter.1", "meter.A.B", " meter.W1")) {
@@ -123,6 +125,45 @@ public final class ETOGrammarTest {
             } catch (IllegalArgumentException expected) {
                 if (!expected.getMessage().contains("repeated reference")) throw expected;
             }
+        }
+    }
+
+    private static void checkDiscoveryReferences() {
+        String text = """
+                C₁ A later report can distinguish the two cases (mcmas:meter.AtReview).
+                    W₁ Both cases admit the same initial reading (bib:MeterManual) (mcmas:meter.AtChoice, mutation:meter.DropClock, aspic:meter.stale, mcmas:meter.AtReview, finite:meter.J0Loss).
+                    UC₁ The clocks may disagree (mutation:meter-2._Clock3).
+                """;
+        var tree = parse(text);
+        var first = tree.root().body().annotation().reference(0);
+        var body = tree.entry(0).body();
+        var refs = body.annotation().reference();
+        if (!(first instanceof ETOParser.McmasReferenceContext)
+                || !body.proposition().getText().endsWith("(bib:MeterManual)")
+                || refs.size() != 5
+                || !(refs.get(0) instanceof ETOParser.McmasReferenceContext time)
+                || !time.TOPIC().getText().equals("meter") || !time.NAME().getText().equals("AtChoice")
+                || !(refs.get(1) instanceof ETOParser.MutationReferenceContext change)
+                || !change.NAME().getText().equals("DropClock")
+                || !(refs.get(2) instanceof ETOParser.AspicReferenceContext)
+                || !refs.get(3).getText().equals("mcmas:meter.AtReview")
+                || !(refs.get(4) instanceof ETOParser.FiniteReferenceContext)
+                || !(tree.entry(1).body().annotation().reference(0)
+                        instanceof ETOParser.MutationReferenceContext nested)
+                || !nested.TOPIC().getText().equals("meter-2") || !nested.NAME().getText().equals("_Clock3")) {
+            throw new AssertionError("Lost discovery target, kind or order");
+        }
+        var source = new ETOReferences.Source("meter.eto", text);
+        if (!ETOReferences.resolve(List.of(source), Map.of(), Map.of()).isEmpty()) {
+            throw new AssertionError("An external finding became a local reference");
+        }
+        parse("C₁ The previous cases (finite:meter.MCMASChoice, finite:meter.MutationDrop, finite:meter.J0Loss).");
+        parse("C₁ The results differ (mcmas:meter.Check, mutation:meter.Check).");
+        for (String tag : List.of("mcmas", "mutation")) {
+            rejectSyntax("C₁ x (" + tag.toUpperCase(java.util.Locale.ROOT) + ":meter.Test).");
+            rejectSyntax("C₁ x " + tag + ":meter.Test.");
+            rejectSyntax("C₁ x (aspic:meter.Attack, " + tag + ": meter.Test).");
+            rejectSyntax("C₁ x (" + tag + ":meter.Test)");
         }
     }
 

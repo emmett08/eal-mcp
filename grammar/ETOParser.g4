@@ -23,7 +23,7 @@ body : proposition annotation? ;
 // boundary (e.g. "two uses: ...") can take the prose alternative.
 proposition : atom ((SPACE | OTHER_SPACE)? atom)* ;
 atom : WORD | MENTION | ASCII_LABEL | FILE_NAME | ANCHOR_TAG | LPAREN | PUNCT
-     | ALLOY | ABA | ASPIC | DELP | ADF | CP
+     | ALLOY | ABA | ASPIC | DELP | ADF | CP | MCMAS | MUTATION
      | DEF | USES | DJL | EJL | KNOWLEDGE | OTHER_CASE ;
 
 // Preserve order and kind. The consumer checks ownership against the
@@ -40,6 +40,8 @@ reference
     | DELP   TOPIC DOT NAME    # delpReference
     | ADF    TOPIC DOT NAME    # adfReference
     | CP     TOPIC DOT NAME    # cpReference
+    | MCMAS  TOPIC DOT NAME    # mcmasReference
+    | MUTATION TOPIC DOT NAME  # mutationReference
     | DEF    TOPIC DOT NAME    # definitionDeclaration
     | USES   TOPIC DOT NAME    # definitionUse
     | DJL    TOPIC DOT NAME    # djlReference
