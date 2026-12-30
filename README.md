@@ -11,6 +11,9 @@ The [first-run guide](docs/getting-started.md) executes a complete synthetic
 example. The [EngArg guide](https://github.com/emmett08/engarg/blob/main/docs/index.md)
 covers model-assisted authoring and generating missing tool implementations.
 
+The standalone [PPL/1 guide](docs/ppl.md) shows how to check teaching plans,
+from a first engineering question through proof, application and transfer.
+
 For incident analysis, the [discovery guide](docs/root-cause-discovery.md)
 and [runnable case](examples/executable/root-cause/) show how to test a rival
 explanation, identify missing upstream evidence and assess a repair separately.

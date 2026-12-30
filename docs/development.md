@@ -57,6 +57,16 @@ separate interfaces and tests. Preserve the generated files when a change affect
 only runtime behaviour. A grammar change requires regenerated recognisers and
 checks of the language's intended meaning.
 
+### Check a pedagogical progression
+
+The [PPL/1 guide](ppl.md) describes the standalone checker and optional
+stdio server. The [grammar](../grammar/PPL.g4) uses the entry rule
+`document`. The same `--check` command requires a JDK (17 or later) and
+Python 3.10 or later. It generates both targets, runs the
+[Java tests](../tests/PPLGrammarTest.java) and discovers the
+[Python tests](../tests/ppl/). Install Z3 and the Python MCP SDK for the
+optional solver and transport checks.
+
 ### Check the standalone EJL grammar
 
 [Epistemic Justification Language (EJL/1)](ejl.md) records the background
