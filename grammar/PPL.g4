@@ -7,7 +7,9 @@ document
     ;
 // A second entry point composes version 1 chapters without changing them.
 manuscript : 'PPL/1' 'manuscript' name 'contract' STRING '{'
-             chapter+ supply* profile+ itinerary+ '}' EOF ;
+             inquiry? chapter+ supply* profile+ itinerary+ '}' EOF ;
+// Files come only from the host contract. The declaration pins the inquiry bytes.
+inquiry    : 'inquiry' STRING ';' ;
 chapter    : 'chapter' name ';' ;
 supply     : 'supply' name '.' name 'from' name '.' name ';' ;
 profile    : 'profile' name 'knows' '[' (name (',' name)*)? ']' ';' ;
@@ -29,7 +31,7 @@ attribute
 binding : name ':' STRING ;
 name
     : ID | ROLE | SHARED | LIST_FIELD | ID_FIELD | TEXT_FIELD | MAP_FIELD
-    | 'manuscript' | 'chapter' | 'supply' | 'from' | 'profile' | 'knows' | 'route' | 'for' | style
+    | 'manuscript' | 'inquiry' | 'chapter' | 'supply' | 'from' | 'profile' | 'knows' | 'route' | 'for' | style
     | 'plan' | 'contract' | 'unit' | 'shortcut' | 'to' | 'sources' | 'anchors'
     ;
 

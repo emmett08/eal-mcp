@@ -1,0 +1,55 @@
+{
+  "format": "PPL-inquiry/1",
+  "questions": {
+    "Primer.rate": {
+      "disposition": "Primer.chosen",
+      "scope": "The three declared device lists",
+      "basis": "deduction",
+      "status": "answered",
+      "findings": ["Primer.choice"],
+      "handoffs": []
+    },
+    "Board.common": {
+      "disposition": "Board.noCommon",
+      "scope": "One attempt on either of the two boards producing amber",
+      "basis": "mixed",
+      "status": "conditional",
+      "findings": ["Board.verdict", "Board.paired"],
+      "handoffs": []
+    },
+    "Board.test": {
+      "disposition": "Board.testAnswer",
+      "scope": "A proposed test for omission of the second amber board",
+      "basis": "stipulation",
+      "status": "partial",
+      "findings": ["Board.design"],
+      "handoffs": []
+    }
+  },
+  "capabilities": {
+    "Selection": {
+      "ability": "Choose a common option and recognise when no option remains.",
+      "bundles": [["Primer.intersection", "Primer.empty", "Primer.filter", "Primer.choice"]],
+      "uses": ["Board.checklist"],
+      "assessment": "Primer.formats",
+      "grounds": "The learner checks the common options in the new task and recomputes them after a restriction changes.",
+      "warrant": "Checking all constraints identifies both the common candidates and when the last candidate disappears.",
+      "backing": "Membership in the intersection requires membership in every listed set.",
+      "qualifier": "A correct response supports an inference about finite lists supplied in full.",
+      "rival": "The learner may have picked the highest number in the first list.",
+      "rebuttal": "Check the explanation against a case where another device rejects that number."
+    },
+    "Distinguish": {
+      "ability": "Determine how many distinguishable observations a new task requires and justify a rule attaining the bound.",
+      "bundles": [["Primer.intersection", "Board.choice", "Board.verdict"]],
+      "uses": [],
+      "assessment": "Board.transferCase",
+      "grounds": "The learner supplies a two-reading construction and an argument excluding one reading.",
+      "warrant": "Together feasibility and the lower bound establish the minimum.",
+      "backing": "One reading would require a cartridge in the intersection of all three sets. Two readings partition the housings into groups with a common cartridge.",
+      "qualifier": "Independent selection for each reading and free assignment of readings are required.",
+      "rival": "The learner may have recalled the answer without checking each group.",
+      "rebuttal": "Ask the learner to assign a cartridge to every housing and give a new case in which one reading suffices."
+    }
+  }
+}

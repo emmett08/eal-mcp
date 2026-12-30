@@ -22,11 +22,14 @@ under `DIR/<chapter>/<edition>/`. The command leaves both chapters intact.
 
 The [grammar](../grammar/PPL.g4) accepts a manuscript as a second entry
 point. Names, strings and digests follow the [chapter language](ppl-reference.md).
-Declare chapters, supplies, profiles and routes in that order.
+An optional [inquiry declaration](ppl-inquiry.md) binds scoped questions,
+capabilities and assessment arguments. Declare chapters, supplies,
+profiles and routes after it in that order.
 
 ```ebnf
 manuscript = "PPL/1" "manuscript" name "contract" string
-             "{" chapter+ supply* profile+ route+ "}" EOF
+             "{" inquiry? chapter+ supply* profile+ route+ "}" EOF
+inquiry    = "inquiry" string ";"
 chapter    = "chapter" name ";"
 supply     = "supply" name "." name "from" name "." name ";"
 profile    = "profile" name "knows" "[" (name ("," name)*)? "]" ";"
@@ -57,6 +60,7 @@ after reviewing the contract.
 | `routes` | Each route's `profile` and `style`. Every profile needs a route. |
 | `skills` | Entry skill names and descriptions |
 | `lessons` | Available preparation, keyed by lesson name |
+| `inquiry` | Only when declared, the `path` and raw `sha256` of the PPL-inquiry/1 record |
 
 Each chapter record has six fields. For `plan`, `requirements`,
 `discovery` and `practice`, provide a relative `path` and the `sha256`

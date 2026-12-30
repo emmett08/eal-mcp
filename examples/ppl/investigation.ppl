@@ -1,0 +1,11 @@
+PPL/1 manuscript Inquiry contract "e78924ec6ab14f27262d0e87c88aaa264c897bf6c97064a774ff2e2c388c1291" {
+  inquiry "e983abe399881a24d117cb1514f90238fb16706dfe99fb83fd7eaa8c47aa9d4b";
+  chapter Primer;
+  chapter Board;
+  supply Board.finiteSets from Primer.sets;
+  profile Experienced knows [tables, functions];
+  profile Technician knows [tables];
+  route proofFirst for Experienced theory-first;
+  route tryFirst for Experienced example-first;
+  route prepare for Technician remediation;
+}

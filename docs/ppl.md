@@ -27,7 +27,9 @@ compare theory-first, example-first and prerequisite-remediation routes.
 The [source scan](ppl-discovery.md) finds obligations independently of the
 proposed lesson. The [application and risk review](ppl-practice.md)
 checks how each calculation supports an engineering decision and how
-the chapter treats potential human and AI errors.
+the chapter treats potential human and AI errors. The optional
+[inquiry record](ppl-inquiry.md) checks which findings reach later
+chapters and what preparation each capability needs on every route.
 
 ```sh
 sh tools/ppl.sh discover examples/ppl/board.discovery.json
@@ -118,8 +120,8 @@ use them to approach the mathematics. Select the questions and stages for
 each decision. Introduce a term once. Teach the constituents before a
 compound definition. Link general results to the mathematical inventory
 and keep the particulars of a worked case in scoped applications.
-Represent interchapter transfer with matching `handoff` and `receive`
-events. When expanding an excerpt to a whole book, replace its assumed
+Connect units within a plan with matching `handoff` and `receive` events.
+Use manuscript inquiry links for questions that continue in another plan. When expanding an excerpt to a whole book, replace its assumed
 imports with actual earlier teaching steps wherever the book undertakes
 to teach them.
 
