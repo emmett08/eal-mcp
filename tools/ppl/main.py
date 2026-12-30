@@ -55,6 +55,8 @@ def verify(source, contract, root, *, z3=False, rendered_root=None, details=Fals
         indexed = sources.documents(root, contract["documents"], frontend)
         trace = sources.resolve(graph, symbols, indexed)
         report.update(sites=len(trace["sources"]), symbols=symbols)
+        if contract.get("proof_imports"):
+            report["proof_providers"] = "requires manuscript check"
         if details:
             report["trace"] = trace
         args = final_checks(graph, contract)

@@ -117,3 +117,19 @@ A source scan cannot establish whether an argument is sound, whether
 its language conveys the intended result or whether the reader has
 learnt to use it. The source list and editorial crosswalk themselves
 require independent review.
+
+## Share a scanned mathematical companion
+
+Sometimes a second chapter teaches a different passage from the same TeX
+file. Its discovery inventory may include a mapping such as
+`"shared_tex": {"theory/selection.tex": "actions"}`. The chapter named
+`actions` must already have passed discovery and binding checks for that
+exact path and SHA-256 under its own `tex` declaration. The second chapter
+pins its own source location and must give its own statement and proof for
+each local result. Use a proof import when invoking an earlier theorem.
+
+The manuscript check keeps the direct scans of preceding chapters in
+memory. It rejects an unknown owner, a stale revision, a second local
+scan declared alongside the shared one, a chain of borrowed scans or
+an unused entry. A standalone discovery run lacks the earlier chapter
+and rejects this inventory. Run the manuscript check to verify it.

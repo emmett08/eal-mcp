@@ -91,7 +91,8 @@ class Graph:
 
 def shape(contract, plan):
     c = contract
-    require(same_keys(c, HEADER) and c["format"] == "PPL-requirements/1"
+    require(isinstance(c, dict) and HEADER <= c.keys() <= HEADER | {"proof_exports", "proof_imports"}
+            and isinstance(c.get("proof_imports", {}), dict) and c["format"] == "PPL-requirements/1"
             and plan["version"] == "PPL/1" and c["plan"] == plan["plan"]
             and phrases(c["audience"]) and phrases(c["revision"]),
             "PPL_CONTRACT", "Wrong contract type, plan, revision or audience")
@@ -227,7 +228,9 @@ def semantics(c, graph):
             if r == "prove":
                 check(states.get(result) in needs, "PROOF", "A proof must use its own prior statement")
         if r == "apply":
-            check(proofs.get(s["result"]) in needs, "PROOF", "Require the proof of the applied result")
+            prior = s["result"] in c.get("proof_imports", {})
+            check((s["result"] if prior else proofs.get(s["result"])) in needs,
+                  "PROOF", "Require the proof of the applied result")
             bases = s["premises"]
             required = c["obligations"][k]["premises"]
             check(identifiers(required) and required and same_keys(bases, required)
@@ -309,4 +312,9 @@ def semantics(c, graph):
                 and all(map(phrases, event["rubric"].values())), "PPL_RUBRIC", "Unmatched worked case or rubric", event)
         assigned.add(event["id"])
     require(assigned == transfers, "PPL_OUTCOME", "Unassigned transfer task")
-    return {"proofs": proofs, "statements": states, "questions": qmap, "terms": sorted(terms-imported)}
+    symbols = {"proofs": proofs, "statements": states, "questions": qmap, "terms": sorted(terms-imported)}
+    if "proof_imports" in c or "proof_exports" in c:
+        import proof_links
+        proof_links.local(c, graph, proofs, states)
+        symbols["proof_imports"] = list(c.get("proof_imports", {}))
+    return symbols

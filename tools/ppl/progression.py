@@ -3,6 +3,7 @@ from collections import defaultdict
 from graphlib import CycleError, TopologicalSorter
 
 from core import Graph, Problem, identifiers, phrases, require, same_keys, semantics
+import proof_links
 import routes
 import sources
 
@@ -46,6 +47,7 @@ def dependencies(book, contract, chapters):
     for use, target in links.items():
         require(order[target.split(".")[0]] < order[use.split(".")[0]], "PPL_ORDER",
                 f"{target} must be taught before {use}")
+    proof_links.bind(chapters, links)
     return dict(entry), links
 
 
@@ -141,6 +143,12 @@ def curriculum(chapters, style):
                 segment.append(key)
         if before:
             edges.update((before[-1], prefix + x) for x in ids if prefix + x not in before)
+        # Motivation constrains presentation without becoming a logical premise.
+        edges.update((prefix + a, prefix + b) for a, b in chapter.get("teaching_order", ()))
+        # A subsequent investigation may depend on the answer to the
+        # opening problem. Only pivot the first development around the trial.
+        if "teaching_return" in chapter:
+            theory.intersection_update(ids[:ids.index(chapter["teaching_return"])])
         trial = chapter["preview"]
         if trial:
             require(theory and set(trial) <= keep and all(
