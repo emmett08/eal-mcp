@@ -6,7 +6,7 @@ import java.util.StringJoiner;
 import org.antlr.v4.runtime.tree.ParseTree;
 
 /** The manuscript declares scope and order. Only host records may supply files. */
-record PPLManuscript(String name, String contract, List<String> chapters,
+record PPLManuscript(String name, String contract, String inquiry, List<String> chapters,
                      Map<String, String> supplies, Map<String, List<String>> profiles,
                      Map<String, Itinerary> routes) {
     record Itinerary(String profile, String style) {}
@@ -15,6 +15,14 @@ record PPLManuscript(String name, String contract, List<String> chapters,
         String digest = PPLReader.decode(doc.STRING());
         if (!digest.matches("[a-f0-9]{64}")) {
             throw PPLReader.error(doc.STRING().getSymbol(), "expected a lowercase SHA-256 contract digest");
+        }
+        String inquiry = null;
+        if (doc.inquiry() != null) {
+            var value = doc.inquiry().STRING();
+            inquiry = PPLReader.decode(value);
+            if (!inquiry.matches("[a-f0-9]{64}")) {
+                throw PPLReader.error(value.getSymbol(), "expected a lowercase SHA-256 inquiry digest");
+            }
         }
         var chapters = new ArrayList<String>();
         var supplies = new LinkedHashMap<String, String>();
@@ -46,7 +54,7 @@ record PPLManuscript(String name, String contract, List<String> chapters,
                 throw PPLReader.error(path.start, "duplicate route " + id);
             }
         }
-        return new PPLManuscript(doc.name().getText(), digest, chapters, supplies, profiles, routes);
+        return new PPLManuscript(doc.name().getText(), digest, inquiry, chapters, supplies, profiles, routes);
     }
 
     String json() {
@@ -57,6 +65,7 @@ record PPLManuscript(String name, String contract, List<String> chapters,
                 + ",\"style\":" + PPLWriter.quote(v.style) + "}"));
         return "{\"version\":\"PPL/1\",\"manuscript\":" + PPLWriter.quote(name)
                 + ",\"contract\":" + PPLWriter.quote(contract)
+                + (inquiry == null ? "" : ",\"inquiry\":" + PPLWriter.quote(inquiry))
                 + ",\"chapters\":" + PPLWriter.array(chapters, true)
                 + ",\"supplies\":" + links + ",\"profiles\":" + PPLWriter.index(profiles)
                 + ",\"routes\":" + paths + "}";
@@ -64,6 +73,7 @@ record PPLManuscript(String name, String contract, List<String> chapters,
 
     String format() {
         var out = new StringBuilder("PPL/1 manuscript " + name + " contract \"" + contract + "\" {\n");
+        if (inquiry != null) out.append("  inquiry \"").append(inquiry).append("\";\n");
         chapters.forEach(k -> out.append("  chapter ").append(k).append(";\n"));
         supplies.forEach((k, v) -> out.append("  supply ").append(k).append(" from ").append(v).append(";\n"));
         profiles.forEach((k, v) -> out.append("  profile ").append(k).append(" knows ")

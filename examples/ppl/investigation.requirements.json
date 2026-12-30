@@ -1,0 +1,115 @@
+{
+  "format": "PPL-manuscript/1",
+  "manuscript": "Inquiry",
+  "order": [
+    "Primer",
+    "Board"
+  ],
+  "chapters": {
+    "Primer": {
+      "plan": {
+        "path": "examples/ppl/primer.ppl",
+        "sha256": "b3575bfdf4b2faeda8249d53cf386a2113b0c280a35958d8de6d1f4c2326699b"
+      },
+      "requirements": {
+        "path": "examples/ppl/primer.requirements.json",
+        "sha256": "e7fdff74803f1633b54991ecb82a905a859e624431dbf780b854ac3ba85eb855"
+      },
+      "discovery": {
+        "path": "examples/ppl/primer.discovery.json",
+        "sha256": "5c4a52575e7acdf053360ae598c532004a4dcfa15ae5447a13ebe60e63485318"
+      },
+      "practice": {
+        "path": "examples/ppl/primer.practice.json",
+        "sha256": "86a7c67e1c6f6087ffb2e9bc87497d898bda53bba0374995471d034e72707672"
+      },
+      "imports": {},
+      "preview": []
+    },
+    "Board": {
+      "plan": {
+        "path": "examples/ppl/board.ppl",
+        "sha256": "7516c6ea83a5af593efc98973bde3dc964db4c921208250236dba5bcbad9e112"
+      },
+      "requirements": {
+        "path": "examples/ppl/board.requirements.json",
+        "sha256": "ef5c39992c0b07029883d6a27c6faec8e4979aa663f8fcc3b3118a2eaa685369"
+      },
+      "discovery": {
+        "path": "examples/ppl/board.discovery.json",
+        "sha256": "233c023381dfd32213aed7ae50abaa065f3dd1befadab211a1ab671ef73ad2ce"
+      },
+      "practice": {
+        "path": "examples/ppl/board.practice.json",
+        "sha256": "f7935e93e461a8c2d3006a05064806c02e5fd4921508b83dd21a91d808582b16"
+      },
+      "imports": {
+        "finiteSets": "Primer.sets",
+        "functions": "functions"
+      },
+      "preview": [
+        "paired"
+      ]
+    }
+  },
+  "profiles": {
+    "Experienced": [
+      "tables",
+      "functions"
+    ],
+    "Technician": [
+      "tables"
+    ]
+  },
+  "routes": {
+    "proofFirst": {
+      "profile": "Experienced",
+      "style": "theory-first"
+    },
+    "tryFirst": {
+      "profile": "Experienced",
+      "style": "example-first"
+    },
+    "prepare": {
+      "profile": "Technician",
+      "style": "remediation"
+    }
+  },
+  "skills": {
+    "functions": "Evaluate a finite function and identify its image.",
+    "tables": "Read a two-column table."
+  },
+  "lessons": {
+    "quick": {
+      "teaches": [
+        "tables",
+        "functions"
+      ],
+      "minutes": 3,
+      "instruction": "Read the headings, then use one row per input to list the different outputs.",
+      "requires": []
+    },
+    "mapping": {
+      "teaches": [
+        "functions"
+      ],
+      "minutes": 6,
+      "instruction": "Assign one output to every input. Group equal outputs and list their distinct values. Check why two inputs may share an output.",
+      "requires": [
+        "tables"
+      ]
+    },
+    "extended": {
+      "teaches": [
+        "functions"
+      ],
+      "minutes": 10,
+      "instruction": "Construct three examples of functions on a finite domain. List their images and identify a pair of inputs with the same output.",
+      "requires": []
+    }
+  },
+  "inquiry": {
+    "path": "examples/ppl/inquiry.json",
+    "sha256": "e983abe399881a24d117cb1514f90238fb16706dfe99fb83fd7eaa8c47aa9d4b"
+  }
+}

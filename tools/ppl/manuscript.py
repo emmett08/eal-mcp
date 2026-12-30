@@ -1,6 +1,7 @@
 """Bind independently pinned sources to PPL/1 chapters before constructing routes."""
 from core import Problem, fingerprint, identifiers, load_json, plan_digest, require, same_keys, semantics, shape
 import discovery
+import inquiry
 import planner
 import practice
 import progression
@@ -64,7 +65,8 @@ def _chapter(name, spec, root, frontend, final_checks, rendered_root, details):
 
 
 def review(book, contract, root, frontend, final_checks, rendered_root, details):
-    require(same_keys(contract, HEADER) and contract["format"] == "PPL-manuscript/1"
+    fields = HEADER | ({"inquiry"} if "inquiry" in book else set())
+    require(same_keys(contract, fields) and contract["format"] == "PPL-manuscript/1"
             and contract["manuscript"] == book["manuscript"], "PPL_CONTRACT", "Expected PPL-manuscript/1")
     require(fingerprint(contract) == book["contract"], "PPL_DIGEST", "Manuscript requirements changed")
     order = book["chapters"]
@@ -73,6 +75,7 @@ def review(book, contract, root, frontend, final_checks, rendered_root, details)
     require(0 < len(order) <= 128, "PPL_BUDGET", "Expected at most 128 chapters")
     progression.knowledge(contract, book)
     root = root.resolve(strict=True)
+    record = inquiry.load(book, contract, root)
     chapters, total = {}, 0
     for name in order:
         chapter = _chapter(name, contract["chapters"][name], root, frontend, final_checks, rendered_root, details)
@@ -85,10 +88,16 @@ def review(book, contract, root, frontend, final_checks, rendered_root, details)
                   imports=links, entry=entry, routes={}, issues=[], structure="pass",
                   rendered="mapped" if rendered_root is not None else "unverified",
                   semantic_adequacy="unassessed", reader_learning="unmeasured")
+    obligations = inquiry.Inquiry(record, chapters) if record is not None else None
+    if obligations is not None:
+        report["inquiry"] = dict(obligations.summary, sha256=book["inquiry"])
     for name, route in book["routes"].items():
         known = book["profiles"][route["profile"]]
         try:
             result = progression.schedule(chapters, contract, entry, known, route["style"], planner.solve)
+            if obligations is not None:
+                obligations.check_order(result["order"])
+                result["capabilities"] = "covered"
             result["length"] = len(result["order"])
             if not details:
                 del result["order"]
