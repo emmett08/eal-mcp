@@ -46,6 +46,19 @@ def phrases(value):
     return isinstance(value, str) and bool(value.strip()) and value.strip() != "-"
 
 
+def resolved(value):
+    """Reject placeholders and explicit defeaters of a claimed binding.
+
+    This is a diagnostic for the binding field, not a natural-language
+    entailment or reliability test. Lifetimes and scope remain separate.
+    """
+    return (phrases(value) and any(c.isalnum() for c in value)
+            and not re.search(r"(?i)\b(?:unresolved|expired|withdrawn|unsupported|"
+                              r"tbd|todo|placeholder|stale|unbound|unknown|no evidence)\b", value)
+            and not re.fullmatch(r"(?i)(?:n/?a|none|null|missing|pending|open|unavailable|invalid)[.! ]*",
+                                 value.strip()))
+
+
 def identifiers(values):
     return (isinstance(values, list) and all(isinstance(v, str) and ID.fullmatch(v) for v in values)
             and len(values) == len(set(values)))
@@ -249,8 +262,14 @@ def semantics(c, graph):
                 check(kind(n) in {"assume", "evidence", "derive", "prove", "import"}
                       and mode in {"stipulated", "simulation", "measured", "cited", "derived", "open"}
                       and sep and phrases(why), "BASIS", f"Give a typed basis and reason for {n}")
-                if mode in {"stipulated", "simulation", "open"}:
-                    check(s["status"] == "conditional", "CONDITIONAL", f"{mode} cannot establish physical use")
+                if s["status"] == "supported":
+                    check(mode not in {"stipulated", "simulation", "open"}, "CONDITIONAL",
+                          f"{mode} cannot establish physical use")
+                    check(resolved(why)
+                          and ((mode in {"measured", "cited"} and kind(n) == "evidence")
+                               or (mode == "derived" and kind(n) in {"derive", "prove"})),
+                          "BASIS", f"Identify current evidence or a derivation for {n}")
+
         if r == "question":
             questions.add(k)
         if r == "answer":

@@ -78,3 +78,60 @@ or disclosing a listed answer early is a structural failure. Reviewers still
 judge whether the problem motivates the result, the changed case is material,
 and the proof and its use are sound. Test learning and unaided discovery on
 fresh cases.
+
+## Requiring a comparison for every development
+
+A manuscript that needs the stricter check selects `PPL-development/2`.
+Keep the PPL/1 grammar, pins and fields above. Require this format in the
+book's acceptance check to prevent an unintended return to the earlier
+contract. The original `PPL-development/1` remains available for existing
+plans. Both formats reject a bare “Try it” in the prompt or gap, even if
+the teaching brief has the same wording.
+
+In version 2 each chapter adds two maps, `difficulties` and `applications`.
+Every definition has an `introductions` entry naming the earlier question
+or compulsory recall that motivates it. The opening gap must precede that
+question or recall. A distinct question about a second task can introduce
+a separate group of terms. Inspect these groupings against the actual
+reading order and split them where a concept has no purpose yet.
+
+For each distinct prompt in `lessons`, write one pair of contrasting cases,
+observations or limiting conditions in `difficulties`. State the capability
+needed from each proof using that prompt. This example shows a single entry.
+
+```json
+{
+  "need": {
+    "first": "A reading of ten ohms can come from four and six.",
+    "second": "The same total can come from three and seven.",
+    "capabilities": {
+      "common": "Find a current meeting the component limit in both cases."
+    },
+    "sha256": "<reviewed fingerprint>"
+  }
+}
+```
+
+Print the pair before asking the question. Check that the case leaves
+something for the reader to decide. The verifier checks for missing cases,
+duplicates after punctuation and case normalisation, uncovered proofs,
+stale motivations, missing introduction links and listed disclosures
+within the pair. The digest binds the attempt, gap, question, prompt,
+comparison, capabilities and associated proofs. Compute it using
+`development.motivation_version(chapter_record, by, prompt_id, pair)`
+after reviewing that combination. Here `by` maps event IDs to parsed events.
+
+For each `apply` event, review its argument, scope, premise origins and
+status. Record `development.application_record(step, by, lesson)` under
+its ID in `applications`. Pass its `lessons` entry for a local proof or
+the matching `proof_imports` entry for an imported one. Recheck the
+application after any change to the named premises, use or proof binding.
+Version 2 requires [reviewed instantiations](ppl-proof-links.md#reviewed-instantiations)
+for every direct mathematical import.
+
+The verifier checks the declared dependencies and their order. It cannot
+judge whether the cases actually demonstrate necessity, a capability is
+worth teaching, or a new explanation is mathematically correct. Changing
+an input pin alone does not renew the review. Recomputing a review digest
+can preserve a mistake. Challenge the cases independently and inspect the
+rendered text before acceptance.

@@ -102,3 +102,61 @@ alone leaves its provider resolution outstanding. The full manuscript
 check verifies identity, version, order, active status, complete parameter
 and hypothesis mappings, and application provenance. It cannot establish
 that a substitution preserves meaning or that an empirical premise holds.
+
+## Reviewed instantiations
+
+An imported result can supply a conditional proof, or a claim about a
+particular case. Identify the receiving chapter's own `W` site in
+`warrant`. The site must appear on the event. A definition, a different
+chapter's warrant or a claim identifier cannot substitute for that site.
+
+Each mathematical use in `PPL-development/2` adds `review` alongside
+`substitution`, `hypotheses` and `warrant`. A supported case application
+of an imported theorem requires it in either format. Suppose the
+receiving plan is called `decision`. The stipulated mass example would
+carry the following review.
+
+```json
+{
+  "kind": "application",
+  "scope": "pair",
+  "consumer": "decision.load",
+  "result": "limit",
+  "domains": {"x": "Nonnegative container masses in kilograms."},
+  "standing": {"atMost": "conditional"},
+  "challenge": "A change of container could invalidate the mass bound.",
+  "sha256": "<reviewed fingerprint>"
+}
+```
+
+Give the exact domain for every parameter and the standing of every
+hypothesis. For a proof, use `specialisation`, `general`, the receiving
+proof's qualified event ID and its *local* result. A general proof
+carries assumptions as `symbolic` hypotheses and can discharge others
+through `derived` support. For a case use `application`, the actual scope,
+the qualified event and the imported alias. Its standing must match the
+basis in that application.
+
+| Premise basis | Standing | Strongest permitted case claim |
+| --- | --- | --- |
+| Stipulation or simulation | `conditional` | Conditional |
+| Open | `open` | Conditional |
+| Measurement or citation from an evidence event | `current` | Supported |
+| Derivation or proof | `derived` | Supported |
+
+The routes check whether an input remains active at the use. A withdrawn
+or expired basis cannot support the application. The checker also rejects
+explicit failure markers such as `UNRESOLVED` in substitutions or
+`expired` in reasons. It cannot detect every possible expression of these
+conditions in prose. Record revisions in the plan and update the standing
+when the evidence changes. Establish empirical validity independently.
+
+To record a reviewed binding, call
+`proof_links.use_version(item, step, use, by)` with the import record,
+the consuming event, its use record including the review, and local
+events by ID. This binds the provider's reviewed version, the direction
+of use, consumer conclusion, sources, substitution, premises and the
+other review fields. Renew the provider version and then each affected
+use in dependency order. Recheck every downstream export whose upstream
+imports have changed. The version identifies the reviewed inputs. It
+cannot establish the truth of a reviewed mathematical judgement.

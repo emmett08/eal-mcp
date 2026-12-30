@@ -136,8 +136,12 @@ assumption or evidence step and every local assumption or evidence step
 inherited through dependencies. Write each value as `"mode: reason"`.
 Modes `stipulated`, `simulation` and `open` force `status "conditional"`.
 Modes `measured`, `cited` and `derived` also permit `"supported"` if no
-dependency carries a conditional application. A `revise` step records a
-change and breaks this inheritance.
+dependency carries a conditional application. Measurement and citation
+require evidence events for a supported application. A derived basis
+requires a derivation or proof. Changing the label on a stipulation
+does not establish the premise. A supported imported application also
+requires a [use review](ppl-proof-links.md#reviewed-instantiations).
+A `revise` step records a change and breaks this inheritance.
 
 ## Requirements contract
 

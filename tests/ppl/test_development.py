@@ -91,3 +91,79 @@ class DevelopmentTests(unittest.TestCase):
     def test_no_variation(self):
         self.spec["variation"] = "act"
         self.reject("PPL_VARIATION")
+
+    def test_try_it_in_both_the_brief_and_plan(self):
+        self.c["by"]["gap"]["text"] = self.c["index"][0]["brief:t.gap"] = "Try it."
+        self.reject("PPL_MOTIVE")
+
+    def strict_setup(self):
+        from development import motivation_version, application_record
+        by = self.c["by"]
+        for key, text in (("gap", "The sum leaves two possibilities."),
+                          ("try", "Write down both pairs."), ("why", "Which current is safe?")):
+            by[key]["text"] = self.c["index"][0]["brief:t."+key] = text
+        pair = dict(first="A total of ten can arise from three and seven.",
+                    second="The same total can arise from four and six.",
+                    capabilities={"proof": "Bound the power in each component."})
+        pair["sha256"] = motivation_version(self.spec, by, "why", pair)
+        self.spec["difficulties"] = {"why": pair}
+        self.spec["introductions"]["hint"] = "trial"
+        by["act"].update(result="common", scope="one pair", status="conditional",
+                         premises={"reading": "stipulated: total of ten"})
+        self.spec["applications"] = {
+            "act": application_record(by["act"], by, self.spec["lessons"]["proof"])}
+        unit(self.spec, self.c, strict=True)
+        return pair
+
+    def reject_strict(self, code):
+        with self.assertRaises(Problem) as failure:
+            unit(self.spec, self.c, strict=True)
+        self.assertEqual(failure.exception.issue["code"], "PPL_" + code)
+
+    def test_missing_difficulty(self):
+        self.strict_setup()
+        self.spec["difficulties"].clear()
+        self.reject_strict("MOTIVE")
+
+    def test_cosmetic_pair_even_after_review_digest_refresh(self):
+        from development import motivation_version
+        pair = self.strict_setup()
+        pair["second"] = pair["first"].upper()+"!"
+        pair["sha256"] = motivation_version(self.spec, self.c["by"], "why", pair)
+        self.reject_strict("MOTIVE")
+
+    def test_missing_capability(self):
+        pair = self.strict_setup()
+        pair["capabilities"].clear()
+        self.reject_strict("MOTIVE")
+
+    def test_reworded_prompt_requires_review(self):
+        self.strict_setup()
+        self.c["by"]["why"]["text"] = self.c["index"][0]["brief:t.why"] = "How many meters?"
+        self.reject_strict("MOTIVE")
+
+    def test_unmotivated_definition(self):
+        self.strict_setup()
+        self.spec["introductions"].clear()
+        self.reject_strict("MOTIVE")
+
+    def test_changed_application_requires_review(self):
+        self.strict_setup()
+        self.c["by"]["act"]["premises"]["reading"] = "stipulated: total of eleven"
+        self.reject_strict("APPLICATION_REVIEW")
+
+    def test_hint_in_new_contrast(self):
+        from development import motivation_version
+        pair = self.strict_setup()
+        pair["second"] = "A hidden link carries the current."
+        pair["sha256"] = motivation_version(self.spec, self.c["by"], "why", pair)
+        self.reject_strict("TEACHING_ORDER")
+
+    def test_warrant_must_belong_to_consuming_claim(self):
+        self.strict_setup()
+        self.c["requirements"]["proof_imports"] = {
+            "earlier": {"uses": {"proof": {"warrant": "eto:t.W1", "review": {}}}}}
+        self.c["index"][1]["t.W1"] = "t.C2"
+        self.reject_strict("PROOF_SCOPE")
+        self.c["index"][1]["t.W1"] = "t.C1"
+        unit(self.spec, self.c, strict=True)

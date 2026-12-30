@@ -149,3 +149,63 @@ class ProofImportTests(unittest.TestCase):
         self.resolve()
         receiver["by"]["mass"]["scope"] = "one batch"
         self.reject("SCOPE")
+
+    def review_application(self, standing="conditional"):
+        self.consumer["plan"] = "decision"
+        self.use["review"] = dict(kind="application", scope="pair", consumer="decision.load",
+                                  result="limit", domains={"x": "Nonnegative masses in kg."},
+                                  standing={"atMost": standing},
+                                  challenge="A change of container invalidates the mass limit.")
+        self.use["review"]["sha256"] = proof_links.use_version(
+            self.link, self.application, self.use, self.chapters["Decision"]["by"])
+
+    def test_placeholder_rejected_even_after_refresh(self):
+        self.use["substitution"]["x"] = "UNRESOLVED"
+        self.review_application()
+        self.reject("PROOF_USE")
+
+    def test_expired_reason_even_after_review_digest_refresh(self):
+        self.use["hypotheses"]["atMost"]["reason"] = "The scale calibration has expired."
+        self.review_application()
+        self.reject("HYPOTHESES")
+
+    def test_cited_claim_cannot_replace_the_warrant(self):
+        self.application["sources"].append("eto:decision.C1")
+        self.chapters["Decision"]["index"][0]["eto:decision.C1"] = []
+        self.use["warrant"] = "eto:decision.C1"
+        self.review_application()
+        self.reject("PROOF_USE")
+
+    def test_changed_variable_or_evidence_text_requires_reassessment(self):
+        self.review_application()
+        self.resolve()
+        self.use["substitution"]["x"] = "Volume in litres."
+        self.reject("PROOF_REVIEW")
+        self.use["substitution"]["x"] = "Mass per container in kg."
+        self.chapters["Decision"]["by"]["mass"]["text"] = "A different container weighs 3 kg."
+        self.reject("PROOF_REVIEW")
+
+    def test_wrong_direction_or_scope(self):
+        for key, value in (("consumer", "Bounds.bound"), ("kind", "specialisation"),
+                           ("scope", "general"), ("domains", {}), ("result", "upper")):
+            with self.subTest(key=key):
+                self.review_application()
+                self.use["review"][key] = value
+                self.reject("PROOF_SCOPE")
+
+    def test_cannot_promote_a_stipulation_by_changing_its_prefix(self):
+        self.application.update(status="supported", premises={"mass": "measured: 3 kg"})
+        self.review_application("current")
+        self.reject("BASIS")
+
+    def test_supported_case_requires_current_evidence(self):
+        self.chapters["Decision"]["by"]["mass"]["role"] = "evidence"
+        self.application.update(status="supported", premises={"mass": "measured: trace 123, 3 kg"})
+        self.reject("PROOF_STANDING")
+        for state in ("expired", "open", "withdrawn"):
+            self.review_application(state)
+            self.reject("PROOF_STANDING")
+        self.review_application("current")
+        self.resolve()
+        self.application["premises"]["mass"] = "measured: calibration expired yesterday"
+        self.reject("BASIS")
