@@ -1,0 +1,172 @@
+PPL/1 plan Board contract "dc2bd9ff3b64350d719b1b75f95536705242fa07185f8f87e74c2cacd953502a" {
+  unit briefing {
+    problem opening "A controller gets one scan and one attempt to light a square. It can select L, M or R, or send NONE. What should it do when the scan reads amber?"
+      needs []
+      sources ["eto:board.C1", "brief:board.Setup"]
+      anchors [problem:board.SelectSquare, stage:board.Frame];
+    evidence duty "The specification requires a working placement whenever one exists. Only a board with no working square permits NONE."
+      needs [opening]
+      sources ["eto:board.A1", "brief:board.Setup"]
+      anchors [stage:board.Requirement]
+      scope "board";
+    question common "Can the controller always give the same command for two boards that produce the same scan?"
+      needs [duty]
+      sources ["eto:board.G1"]
+      anchors [question:board.CommonCommand];
+    assume onlyOpen "Suppose the whole test consists of one board with an open connection. Its scan reads amber. L, M and R all work."
+      needs [duty]
+      sources ["brief:board.Initial"]
+      scope "first board";
+    derive offered "Try L. It lights a square on the only board we have admitted so far."
+      needs [onlyOpen, duty]
+      sources ["brief:board.Initial"];
+    handoff send "Keep the one-attempt requirement. We still need a way to check a command against every case that could have produced the scan."
+      needs [common, duty]
+      sources ["eto:board.G1"]
+      topic OneScan
+      partner receiveBrief
+      scope "one attempt";
+  }
+  unit theory {
+    define action "An action is one possible output of a decision rule. Write U for the set of actions."
+      needs [finiteSets]
+      components [finiteSets]
+      sources ["eto:rules.G1"]
+      term Action
+      scope "general";
+    define allowed "The allowed set A(x) consists of all actions in U that satisfy the requirement in case x."
+      needs [action, finiteSets]
+      components [action, finiteSets]
+      sources ["eto:rules.G1"]
+      term AllowedSet
+      scope "general";
+    define cell "For an observation function m on cases X and a value y in m(X), the cell C(y) is the set of all x in X for which m(x) = y."
+      needs [finiteSets, functions]
+      components [finiteSets, functions]
+      sources ["eto:rules.G1"]
+      term Cell
+      scope "general";
+    define joint "A common action for C(y) belongs to every allowed set A(x) with x in C(y). Equivalently, it belongs to the intersection of those sets."
+      needs [allowed, cell]
+      components [allowed, cell]
+      sources ["eto:rules.W1"]
+      term CommonAction
+      scope "general";
+    assume hypotheses "Take X and U finite and non-empty. A deterministic rule d maps m(X) into U. Choices for different observations are independent."
+      needs [joint]
+      sources ["eto:rules.G1", "eto:rules.Q1"]
+      scope "general";
+    state necessary "If d(m(x)) belongs to A(x) for every x, then d(y) is a common action for each cell C(y)."
+      needs [hypotheses, finiteSets, functions]
+      sources ["math:board.CellNecessity"]
+      result "CellNecessity";
+    prove same "Fix y in m(X). Every x in C(y) satisfies m(x) = y. Substituting y for m(x) places the same d(y) in every A(x) in that cell."
+      needs [necessary]
+      sources ["math:board.CellNecessity", "eto:rules.W1"]
+      result "CellNecessity";
+    state equivalent "A rule meeting the requirement in every case exists if and only if every cell admits a common action."
+      needs [same, hypotheses]
+      sources ["math:board.CellChoice", "eto:rules.C1", "ejl:rules.Choice"]
+      result "CellChoice";
+    prove choice "Necessity follows from the previous result. Conversely, order U and take the first common action in each cell. Independence lets us combine these choices into one rule. Each x receives an action in A(x) because x belongs to C(m(x))."
+      needs [equivalent, same]
+      sources ["math:board.CellChoice", "eto:rules.W1"]
+      result "CellChoice";
+  }
+  unit check {
+    receive receiveBrief "Return to the controller. It must choose in one attempt using only the scan."
+      needs [send]
+      sources ["eto:board.G1"]
+      topic OneScan
+      partner send
+      scope "one attempt";
+    recall reminder "Cover the proof and explain why even one cell with an empty intersection defeats every rule."
+      needs [choice]
+      sources ["eto:rules.W1"];
+    procedure checklist "Build a table that either yields a command for each scan or shows where the controller lacks information."
+      needs [choice, receiveBrief]
+      sources ["eto:rules.W1", "brief:board.Setup"]
+      inputs "List the admitted boards, their scans and the available commands."
+      obtain "For each board, use the requirement and independently established placement outcomes to list its permitted commands."
+      operation "Group rows by scan. Intersect all permitted sets within each group."
+      warrant "Every row in a group receives the same command. The theorem gives the exact condition for such a command to exist."
+      output "Record one member of each intersection as a rule, or exhibit a group with an empty intersection."
+      stop "Suspend judgement if the admitted rows or their permitted sets are unknown."
+      remedy "Obtain missing rows or test their placements. If an intersection is empty, seek a distinguishing observation and repeat the check.";
+    evidence paired "Admit a second board with the same open connection and an additional short circuit. Both scans read amber. The permitted sets are {L, M, R} and {NONE}, respectively."
+      needs [duty]
+      sources ["eto:board.G2", "brief:board.Expansion"]
+      anchors [stage:board.Observe]
+      scope "two boards";
+    revise widen "Withdraw the restriction to the first board. The recommendation based on that restriction expires with it."
+      needs [onlyOpen, offered, paired]
+      withdraw [onlyOpen]
+      sources ["brief:board.Expansion"];
+    apply verdict "The single amber cell contains both boards. Its intersection {L, M, R} ∩ {NONE} is empty. No rule using just this scan meets the stated requirement for both rows."
+      needs [choice, checklist, duty, paired, widen]
+      sources ["math:board.CellChoice", "eto:board.G2"]
+      scope "two boards"
+      result "CellChoice"
+      status "conditional"
+      premises {duty: "stipulated: The requirement makes placement and reporting mutually exclusive.", paired: "stipulated: These two rows exhaust the exercise. They share one scan and give the permitted commands."};
+    compare compareOld "Choosing L still works on the first board. The counterexample defeats the claim that L works for every amber scan."
+      needs [verdict]
+      history [offered]
+      sources ["brief:board.Initial", "brief:board.Expansion"]
+      boundary "The admitted cases changed. The requirement and the first board stayed fixed.";
+    answer noCommon "No. The first board requires a placement and the second requires NONE. Which test would reveal the missed case?"
+      needs [common, verdict, paired]
+      sources ["eto:board.W1"]
+      anchors [builds:board.G2, answers:board.CommonCommand, raises:board.Test]
+      question common
+      finding verdict;
+    question test "How could a reviewer expose the omission in a proposed test suite?"
+      needs [noCommon]
+      sources ["eto:board.C2"]
+      anchors [question:board.Test, stage:board.Verify];
+    challenge habit "A test generator could reproduce the engineer’s restriction to single faults."
+      needs [test, paired]
+      sources ["eto:board.R1", "brief:board.Verification"]
+      anchors [bias:H03.06, failure:X04, interaction:I12]
+      mechanism "An engineer looking for confirmation asks why L always works. The assistant accepts the premise and proposes only examples consistent with it."
+      rival "The assistant may have received a fixture list containing only the first board."
+      discriminator "Inspect the supplied fixtures. With both rows present, repeat the task with a neutral request for a counterexample and compare which rows the tests cover."
+      actors "An engineer writes the prompt. An AI assistant proposes tests. A reviewer checks their coverage."
+      status "hypothesis";
+    mitigate design "Give a reviewer the two rows before revealing the proposed rule."
+      needs [habit, paired, choice]
+      sources ["eto:board.G3", "brief:board.Verification"]
+      anchors [mitigation:M01]
+      challenge habit
+      control "Ask the reviewer to derive permitted commands independently for each row. Hold the scan fixed and check whether the proposed tests include both rows with the correct expected outputs."
+      justification "The disjoint sets make any shared output fail on at least one row, even if the engineer and the assistant agree."
+      cost "One additional fixture and an independent calculation of the expected results."
+      residual "Both reviewers could rely on the same incomplete list of admitted cases.";
+    answer testAnswer "Compare the two amber rows. Require a placement on the first and NONE on the second. A suite that omits either row misses this conflict."
+      needs [test, design]
+      sources ["eto:board.G3"]
+      anchors [answers:board.Test]
+      question test
+      finding design;
+    limit untested "The paired test leaves other fault combinations unexamined."
+      needs [testAnswer, design]
+      sources ["eto:board.Q1"]
+      anchors [builds:board.G3, residual:board.OtherFaults]
+      impact "A new scan that separates this pair may still merge other incompatible rows."
+      reopening "Whenever the fault list or sensor changes, rebuild the cells and check every intersection.";
+    transfer transferCase "Use the method independently on a new decision problem."
+      needs [verdict]
+      sources ["brief:board.Transfer"]
+      worked verdict
+      task "What is the minimum number of distinct readings needed to guarantee a permitted cartridge? Prove the lower bound and give a rule attaining it."
+      context "Three filter housings currently give the same reading. They accept {blue, grey}, {grey, red} and {red, blue}, respectively. You may assign a reading to each housing and select one cartridge per reading."
+      solution "Each pair shares a colour, yet the intersection of all three sets is empty. One reading fails. Give the first two housings reading A and the third reading B. Choose grey for A and red for B. Two readings suffice."
+      fatal "Accepting pairwise overlap as a guarantee for all three housings defeats the task."
+      status "designed"
+      rubric {construction: "Supply two readings and verify the selected cartridge for every housing.", intersection: "Compute the intersection for all three housings.", minimum: "Explain why a single reading cannot suffice."};
+    conclude close "Check every case that shares a reading before accepting a command. These two boards require distinguishable inputs. Any proposed replacement sensor still needs the same check over its intended cases."
+      needs [compareOld, noCommon, testAnswer, untested, transferCase]
+      sources ["eto:board.C1"];
+  }
+  shortcut receiveBrief to checklist;
+}

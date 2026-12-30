@@ -1,0 +1,12 @@
+{
+  "CellNecessity": {
+    "statement": "Let m map a finite non-empty set X of cases to observations. In case x the allowed actions are A(x) ⊆ U for a finite non-empty action set U. If d(m(x)) ∈ A(x) for every x, then d(y) belongs to the intersection of A(x) over all x with m(x) = y for each y in m(X).",
+    "proof": "Fix y in m(X). For each x with m(x) = y, replace m(x) by y in the premise. The single value d(y) lies in every set A(x) in that group. This is membership in the intersection.",
+    "requires": ["finiteSets", "functions"]
+  },
+  "CellChoice": {
+    "statement": "With X, U, m and A as above and no constraints linking choices for different observations, a function d on m(X) satisfying d(m(x)) ∈ A(x) for every x exists if and only if every such intersection is non-empty.",
+    "proof": "Necessity follows from CellNecessity. Conversely, fix an ordering of U. For each y in the finite image choose the first action in the intersection for y. Its existence follows from non-emptiness. For each x the chosen action at m(x) lies in A(x). Independence permits these choices to form a single rule.",
+    "requires": ["CellNecessity"]
+  }
+}

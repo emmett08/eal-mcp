@@ -1,0 +1,496 @@
+{
+  "format": "PPL-requirements/1",
+  "plan": "Board",
+  "revision": "synthetic-board/1",
+  "audience": "Engineers who can read a finite table, form intersections and evaluate functions.",
+  "units": [
+    "briefing",
+    "theory",
+    "check"
+  ],
+  "before_theory": [
+    "briefing"
+  ],
+  "imports": {
+    "finiteSets": "Entry knowledge of membership, subsets, intersections and finite orderings.",
+    "functions": "Entry knowledge of functions, their images and equality of values."
+  },
+  "documents": {
+    "eto:board": {
+      "path": "examples/eto/board.eto",
+      "sha256": "b4e1d57eae1d0ef9b756a246ae3287d809a1776ad4a549ca1aac735a248836b5"
+    },
+    "eto:rules": {
+      "path": "examples/ppl/rules.eto",
+      "sha256": "d2e794997bee8a315c040fecfcebd836675ae9083105a0a4b1ceb2a62a93fbd2"
+    },
+    "ejl:rules": {
+      "path": "examples/ppl/rules.ejl",
+      "sha256": "7fd3e7e86aa846c6b65a8db29c69793bdc6acb8aae7f2ca8c79a2946ca8d6497"
+    },
+    "math:board": {
+      "path": "examples/ppl/board.math.json",
+      "sha256": "e65440eaa014a17f220b2becb404520ee607c97a699549bd8cf64cefdebc1726"
+    },
+    "brief:board": {
+      "path": "examples/ppl/board.brief.json",
+      "sha256": "c01652c29c7ae28edd71ec04ba42ca452d07208286e8def12ae1209f248b3290"
+    }
+  },
+  "obligations": {
+    "opening": {
+      "unit": "briefing",
+      "role": "problem",
+      "requires": [],
+      "sources": [
+        "eto:board.C1",
+        "brief:board.Setup"
+      ],
+      "anchors": [
+        "problem:board.SelectSquare",
+        "stage:board.Frame"
+      ]
+    },
+    "duty": {
+      "unit": "briefing",
+      "role": "evidence",
+      "requires": [
+        "opening"
+      ],
+      "sources": [
+        "eto:board.A1",
+        "brief:board.Setup"
+      ],
+      "anchors": [
+        "stage:board.Requirement"
+      ],
+      "scope": "board"
+    },
+    "common": {
+      "unit": "briefing",
+      "role": "question",
+      "requires": [
+        "duty"
+      ],
+      "sources": [
+        "eto:board.G1"
+      ],
+      "anchors": [
+        "question:board.CommonCommand"
+      ]
+    },
+    "onlyOpen": {
+      "unit": "briefing",
+      "role": "assume",
+      "requires": [
+        "duty"
+      ],
+      "sources": [
+        "brief:board.Initial"
+      ],
+      "scope": "first board"
+    },
+    "offered": {
+      "unit": "briefing",
+      "role": "derive",
+      "requires": [
+        "onlyOpen",
+        "duty"
+      ],
+      "sources": [
+        "brief:board.Initial"
+      ]
+    },
+    "send": {
+      "unit": "briefing",
+      "role": "handoff",
+      "requires": [
+        "common",
+        "duty"
+      ],
+      "sources": [
+        "eto:board.G1"
+      ],
+      "topic": "OneScan",
+      "scope": "one attempt",
+      "partner": "receiveBrief"
+    },
+    "action": {
+      "unit": "theory",
+      "role": "define",
+      "requires": [
+        "finiteSets"
+      ],
+      "sources": [
+        "eto:rules.G1"
+      ],
+      "term": "Action",
+      "components": [
+        "finiteSets"
+      ],
+      "scope": "general"
+    },
+    "allowed": {
+      "unit": "theory",
+      "role": "define",
+      "requires": [
+        "action",
+        "finiteSets"
+      ],
+      "sources": [
+        "eto:rules.G1"
+      ],
+      "term": "AllowedSet",
+      "components": [
+        "action",
+        "finiteSets"
+      ],
+      "scope": "general"
+    },
+    "cell": {
+      "unit": "theory",
+      "role": "define",
+      "requires": [
+        "finiteSets",
+        "functions"
+      ],
+      "sources": [
+        "eto:rules.G1"
+      ],
+      "term": "Cell",
+      "components": [
+        "finiteSets",
+        "functions"
+      ],
+      "scope": "general"
+    },
+    "joint": {
+      "unit": "theory",
+      "role": "define",
+      "requires": [
+        "allowed",
+        "cell"
+      ],
+      "sources": [
+        "eto:rules.W1"
+      ],
+      "term": "CommonAction",
+      "components": [
+        "allowed",
+        "cell"
+      ],
+      "scope": "general"
+    },
+    "hypotheses": {
+      "unit": "theory",
+      "role": "assume",
+      "requires": [
+        "joint"
+      ],
+      "sources": [
+        "eto:rules.G1",
+        "eto:rules.Q1"
+      ],
+      "scope": "general"
+    },
+    "necessary": {
+      "unit": "theory",
+      "role": "state",
+      "requires": [
+        "hypotheses",
+        "finiteSets",
+        "functions"
+      ],
+      "sources": [
+        "math:board.CellNecessity"
+      ],
+      "result": "CellNecessity"
+    },
+    "same": {
+      "unit": "theory",
+      "role": "prove",
+      "requires": [
+        "necessary"
+      ],
+      "sources": [
+        "math:board.CellNecessity",
+        "eto:rules.W1"
+      ],
+      "result": "CellNecessity"
+    },
+    "equivalent": {
+      "unit": "theory",
+      "role": "state",
+      "requires": [
+        "same",
+        "hypotheses"
+      ],
+      "sources": [
+        "math:board.CellChoice",
+        "eto:rules.C1",
+        "ejl:rules.Choice"
+      ],
+      "result": "CellChoice"
+    },
+    "choice": {
+      "unit": "theory",
+      "role": "prove",
+      "requires": [
+        "equivalent",
+        "same"
+      ],
+      "sources": [
+        "math:board.CellChoice",
+        "eto:rules.W1"
+      ],
+      "result": "CellChoice"
+    },
+    "receiveBrief": {
+      "unit": "check",
+      "role": "receive",
+      "requires": [
+        "send"
+      ],
+      "sources": [
+        "eto:board.G1"
+      ],
+      "topic": "OneScan",
+      "scope": "one attempt",
+      "partner": "send"
+    },
+    "reminder": {
+      "unit": "check",
+      "role": "recall",
+      "requires": [
+        "choice"
+      ],
+      "sources": [
+        "eto:rules.W1"
+      ],
+      "optional": true
+    },
+    "checklist": {
+      "unit": "check",
+      "role": "procedure",
+      "requires": [
+        "choice",
+        "receiveBrief"
+      ],
+      "sources": [
+        "eto:rules.W1",
+        "brief:board.Setup"
+      ]
+    },
+    "paired": {
+      "unit": "check",
+      "role": "evidence",
+      "requires": [
+        "duty"
+      ],
+      "sources": [
+        "eto:board.G2",
+        "brief:board.Expansion"
+      ],
+      "anchors": [
+        "stage:board.Observe"
+      ],
+      "scope": "two boards"
+    },
+    "widen": {
+      "unit": "check",
+      "role": "revise",
+      "requires": [
+        "onlyOpen",
+        "offered",
+        "paired"
+      ],
+      "sources": [
+        "brief:board.Expansion"
+      ],
+      "withdraw": [
+        "onlyOpen"
+      ]
+    },
+    "verdict": {
+      "unit": "check",
+      "role": "apply",
+      "requires": [
+        "choice",
+        "checklist",
+        "duty",
+        "paired",
+        "widen"
+      ],
+      "sources": [
+        "math:board.CellChoice",
+        "eto:board.G2"
+      ],
+      "result": "CellChoice",
+      "premises": [
+        "duty",
+        "paired"
+      ],
+      "scope": "two boards",
+      "status": "conditional"
+    },
+    "compareOld": {
+      "unit": "check",
+      "role": "compare",
+      "requires": [
+        "verdict"
+      ],
+      "sources": [
+        "brief:board.Initial",
+        "brief:board.Expansion"
+      ],
+      "history": [
+        "offered"
+      ]
+    },
+    "noCommon": {
+      "unit": "check",
+      "role": "answer",
+      "requires": [
+        "common",
+        "verdict",
+        "paired"
+      ],
+      "sources": [
+        "eto:board.W1"
+      ],
+      "anchors": [
+        "builds:board.G2",
+        "answers:board.CommonCommand",
+        "raises:board.Test"
+      ],
+      "question": "common",
+      "finding": "verdict"
+    },
+    "test": {
+      "unit": "check",
+      "role": "question",
+      "requires": [
+        "noCommon"
+      ],
+      "sources": [
+        "eto:board.C2"
+      ],
+      "anchors": [
+        "question:board.Test",
+        "stage:board.Verify"
+      ]
+    },
+    "habit": {
+      "unit": "check",
+      "role": "challenge",
+      "requires": [
+        "test",
+        "paired"
+      ],
+      "sources": [
+        "eto:board.R1",
+        "brief:board.Verification"
+      ],
+      "anchors": [
+        "bias:H03.06",
+        "failure:X04",
+        "interaction:I12"
+      ],
+      "status": "hypothesis"
+    },
+    "design": {
+      "unit": "check",
+      "role": "mitigate",
+      "requires": [
+        "habit",
+        "paired",
+        "choice"
+      ],
+      "sources": [
+        "eto:board.G3",
+        "brief:board.Verification"
+      ],
+      "anchors": [
+        "mitigation:M01"
+      ],
+      "challenge": "habit"
+    },
+    "testAnswer": {
+      "unit": "check",
+      "role": "answer",
+      "requires": [
+        "test",
+        "design"
+      ],
+      "sources": [
+        "eto:board.G3"
+      ],
+      "anchors": [
+        "answers:board.Test"
+      ],
+      "question": "test",
+      "finding": "design"
+    },
+    "untested": {
+      "unit": "check",
+      "role": "limit",
+      "requires": [
+        "testAnswer",
+        "design"
+      ],
+      "sources": [
+        "eto:board.Q1"
+      ],
+      "anchors": [
+        "builds:board.G3",
+        "residual:board.OtherFaults"
+      ]
+    },
+    "transferCase": {
+      "unit": "check",
+      "role": "transfer",
+      "requires": [
+        "verdict"
+      ],
+      "sources": [
+        "brief:board.Transfer"
+      ],
+      "worked": "verdict",
+      "status": "designed"
+    },
+    "close": {
+      "unit": "check",
+      "role": "conclude",
+      "requires": [
+        "compareOld",
+        "noCommon",
+        "testAnswer",
+        "untested",
+        "transferCase"
+      ],
+      "sources": [
+        "eto:board.C1"
+      ]
+    }
+  },
+  "questions": {
+    "common": "noCommon",
+    "test": "testAnswer"
+  },
+  "outcomes": [
+    {
+      "worked": "verdict",
+      "transfer": "transferCase",
+      "ability": "Determine how many distinguishable observations a new task requires and justify a rule attaining the bound.",
+      "criteria": [
+        "intersection",
+        "minimum",
+        "construction"
+      ]
+    }
+  ],
+  "editions": [
+    "print",
+    "screen"
+  ]
+}

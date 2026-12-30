@@ -26,21 +26,25 @@ if "$check"; then
     diff -rq "$generated_dir" "$output_dir"
     echo "Generated parser matches the pinned grammar and generator."
 
-    # Keep ETO and EJL recognisers out of the EAL/4 module.
+    # Keep standalone recognisers out of the EAL/4 module.
     for target in Rust Java; do
         java -jar "$jar" -Werror -encoding UTF-8 -Dlanguage="$target" -visitor \
             -Xexact-output-dir -o "$temporary_dir/$target" \
-            grammar/ETOLexer.g4 grammar/ETOParser.g4 grammar/EJL.g4 grammar/J0.g4
+            grammar/ETOLexer.g4 grammar/ETOParser.g4 grammar/EJL.g4 grammar/J0.g4 grammar/PPL.g4
     done
     # Exercise the generated grammars with the runtime in the pinned JAR.
     javac -encoding UTF-8 -cp "$jar" -d "$temporary_dir/Java" \
         "$temporary_dir/Java"/*.java examples/eto/*.java tests/ETOGrammarTest.java tests/EJLCompanionTest.java \
-        examples/ejl/*.java tests/EJLGrammarTest.java tests/J0ModelTest.java tests/J0EvaluationTest.java
+        examples/ejl/*.java tests/EJLGrammarTest.java tests/J0ModelTest.java tests/J0EvaluationTest.java \
+        examples/ppl/*.java tests/PPLGrammarTest.java
     java -cp "$temporary_dir/Java:$jar" ETOGrammarTest
     java -cp "$temporary_dir/Java:$jar" EJLCompanionTest
     java -cp "$temporary_dir/Java:$jar" EJLGrammarTest
     java -cp "$temporary_dir/Java:$jar" J0ModelTest
     java -cp "$temporary_dir/Java:$jar" J0EvaluationTest
+    java -cp "$temporary_dir/Java:$jar" PPLGrammarTest
+    PYTHONPATH=tools/ppl PPL_CLASSPATH="$temporary_dir/Java:$jar" \
+        python3 -B -m unittest discover -s tests/ppl
 else
     mkdir -p "$generated_dir"
     cp "$output_dir"/* "$generated_dir"/
