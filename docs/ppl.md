@@ -20,6 +20,24 @@ generated Rust sources and the installed EAL server keep their existing
 interfaces. The [research note](ppl-research.md) explains the evidence and
 limits behind the instructional choices.
 
+## Check a manuscript
+
+Use the [manuscript guide](ppl-manuscript.md) to connect chapters and
+compare theory-first, example-first and prerequisite-remediation routes.
+The [source scan](ppl-discovery.md) finds obligations independently of the
+proposed lesson. The [application and risk review](ppl-practice.md)
+checks how each calculation supports an engineering decision and how
+the chapter treats potential human and AI errors.
+
+```sh
+sh tools/ppl.sh discover examples/ppl/board.discovery.json
+sh tools/ppl.sh synthesise examples/ppl/controller.ppl --requirements examples/ppl/controller.requirements.json
+```
+
+The second command requires Z3. It checks the two chapters and computes
+a route for each declared teaching strategy. The existing chapter command
+below remains available independently.
+
 ## Run the worked example
 
 Use a JDK with `javac` (17 or later), Python 3.10 or later and the
@@ -203,7 +221,7 @@ same event links. Check both editions after any change in pagination.
 Edition names match `[A-Za-z][A-Za-z0-9_-]{0,63}`. Block and pattern IDs
 match `[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}`. Bounds per edition are 100,000
 pages, 10,000 elements, 1,000 patterns, 2 MiB per JSON file and 64 MiB per
-PDF. Supply at most 16 editions. The checker checks the PDF header and
+PDF. Supply at most 16 editions. The checker compares the PDF header and
 digest against the supplied observations. Actual pagination, extraction
 coverage, meaning and visual quality need independent inspection.
 
@@ -219,7 +237,9 @@ sh tools/ppl.sh serve --requirements examples/ppl/board.requirements.json --root
 Each read-only tool accepts exactly `{"source":"<complete PPL/1 text>"}`.
 `ppl_parse` returns the lowered plan, `ppl_format` returns canonical text,
 `ppl_verify` returns the check report and `ppl_trace` adds the detailed
-maps. The operator selects the contract, paths, editions and solver. Use
+maps. With a manuscript contract, both verification tools also run Z3 for
+the declared profiles. Use `ppl_trace` for full route orders.
+The operator selects the contract, paths, editions and solver. Use
 a trusted contract and only expose source identifiers appropriate for
 the client. A successful transport exchange says nothing about the
 correctness of a proposed lesson.

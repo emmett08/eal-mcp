@@ -13,6 +13,8 @@ covers model-assisted authoring and generating missing tool implementations.
 
 The standalone [PPL/1 guide](docs/ppl.md) shows how to check teaching plans,
 from a first engineering question through proof, application and transfer.
+[Manuscript checks](docs/ppl-manuscript.md) resolve cross-chapter
+prerequisites and synthesise routes for different reader profiles.
 
 For incident analysis, the [discovery guide](docs/root-cause-discovery.md)
 and [runnable case](examples/executable/root-cause/) show how to test a rival

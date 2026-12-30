@@ -37,6 +37,10 @@ and term while allowing the wording to change.
 }
 ```
 
+The [manuscript entry point](ppl-manuscript.md) composes these plans
+using their names and frozen file references. It adds profile and route
+declarations without changing chapter syntax.
+
 ## Syntax
 
 In this overview, `+` means one or more, `*` means zero or more and `?`
