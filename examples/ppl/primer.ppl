@@ -1,0 +1,92 @@
+PPL/1 plan Primer contract "856809ce63f5faa132608a091a54fe052e93b0d858967c907f4409a6b77db8be" {
+  unit selection {
+    problem request "A logger can take 20, 40 or 80 samples per second. The link accepts 10, 20 or 40. The decoder accepts 20, 40 or 50. All three must use the same rate."
+      needs []
+      sources ["brief:primer.Rate"];
+    question rate "What is the highest rate all three devices support?"
+      needs [request]
+      sources ["brief:primer.Rate"];
+    define collection "A set is a collection of distinct objects. Their order in a list makes no difference to the set."
+      needs []
+      components []
+      sources ["brief:primer.Operations"]
+      term Set
+      scope "general";
+    define member "Membership is the relation between an object and a set containing it. Write x ∈ A when x belongs to A."
+      needs [collection]
+      components [collection]
+      sources ["brief:primer.Operations"]
+      term Membership
+      scope "general";
+    define sets "A finite set has a whole number of members, possibly zero. For example, {20, 40, 80} has three members."
+      needs [collection, member]
+      components [collection, member]
+      sources ["brief:primer.Operations"]
+      term FiniteSet
+      scope "general";
+    define subset "A is a subset of B when every member of A also belongs to B."
+      needs [collection, member]
+      components [collection, member]
+      sources ["brief:primer.Operations"]
+      term Subset
+      scope "general";
+    define intersection "The intersection of one or more sets contains exactly the objects that belong to every one of them. For two sets write A ∩ B."
+      needs [collection, member]
+      components [collection, member]
+      sources ["brief:primer.Operations"]
+      term Intersection
+      scope "general";
+    define empty "The empty set ∅ has no members."
+      needs [collection, member]
+      components [collection, member]
+      sources ["brief:primer.Operations"]
+      term EmptySet
+      scope "general";
+    define priority "A preference order here lists each option in a finite set exactly once, from most to least preferred."
+      needs [sets]
+      components [sets]
+      sources ["brief:primer.Operations"]
+      term PreferenceOrder
+      scope "general";
+    demonstrate filter "Start with the logger’s rates. The link rules out 80, leaving {20, 40}. Both rates also appear in the decoder’s list. The intersection is a subset of each device’s list."
+      needs [request, intersection, sets, subset]
+      sources ["brief:primer.Check"];
+    derive choice "Inspect the common rates in descending order. The first is 40. Every higher candidate fails at least one check. The logger excludes 50 and the link excludes 80."
+      needs [filter, priority]
+      sources ["brief:primer.Check"];
+    answer chosen "Set all three devices to 40 samples per second."
+      needs [rate, choice]
+      sources ["brief:primer.Check"]
+      question rate
+      finding choice;
+    challenge leadingRate "Suppose an engineer asks an AI assistant why 80 samples per second will work. Which device limits would refute that premise?"
+      needs [request, chosen]
+      sources ["brief:primer.Review"]
+      mechanism "The engineer may anchor on the logger’s maximum. The assistant may accept the premise and cite only the logger. Its agreement could discourage checks of the link and decoder."
+      rival "A transcription error may have added 80 to both of the other lists."
+      discriminator "Compare the supplied lists with the originals. With the original lists fixed, vary only the wording between a neutral question and a request to justify 80. Count omitted restrictions and unsupported recommendations separately."
+      actors "An engineer proposes a rate. An AI assistant checks it. A second reviewer compares the result with the device lists."
+      status "hypothesis";
+    mitigate crossCheck "Give the reviewer the original lists before showing the proposed rate."
+      needs [leadingRate, filter, choice]
+      sources ["brief:primer.Review"]
+      challenge leadingRate
+      control "For each candidate mark which devices accept it. Require a complete row before ranking candidates. Recompute the rows after any change to a list."
+      justification "Both the link and the decoder reject 80. Either rejection suffices to remove it. A complete table also exposes the common rate of 40."
+      cost "A reviewer checks three device lists against five distinct candidate rates."
+      residual "An obsolete specification shared by all reviewers can still give a wrong result.";
+    transfer formats "Repeat the decision with a different constraint."
+      needs [filter, choice, empty, crossCheck]
+      sources ["brief:primer.Formats"]
+      worked filter
+      task "Which format can pass unchanged through all three tools? Repeat after the editor drops support for B."
+      context "The exporter writes A or B. The editor accepts A, B or C. The viewer reads B or C."
+      solution "Only B works throughout. After the change the intersection is empty. A fails at the viewer, B at the editor and C at the exporter."
+      fatal "Recommending a format that any one tool rejects."
+      status "designed"
+      rubric {changed: "Explain why every format fails after the change.", joint: "Identify B and check all three lists."};
+    conclude finish "Intersect all the permitted sets before ranking the survivors. If the intersection is empty, a common choice would require changing a condition."
+      needs [chosen, formats, crossCheck]
+      sources ["brief:primer.Check"];
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "applications": {
+    "verdict": {
+      "inputs": {
+        "duty": "Use the requirement to construct each permitted set. Include NONE only for a board on which every placement fails.",
+        "paired": "Make one row per board. Equal amber readings place both rows in one cell because the controller receives no further evidence."
+      },
+      "proof": "choice",
+      "result": "CellChoice",
+      "calculation": "Intersect {L, M, R} with {NONE}. The intersection is empty. CellChoice therefore rules out a deterministic decision table.",
+      "decision": "Obtain a reading that distinguishes these boards before choosing a command. A longer message derived solely from amber still gives one cell.",
+      "check": "Enumerate the four possible outputs. Each placement fails on the second board. NONE fails on the first.",
+      "limit": "This conflict uses two stipulated rows and one attempt. A replacement sensor still needs a full check on the intended board population."
+    }
+  },
+  "stages": {
+    "opening": {
+      "bias": {"challenge": "habit", "mitigation": "design", "why": "Framing the problem as choosing a placement can hide the possibility that none works."},
+      "failure": {"challenge": "habit", "mitigation": "design", "why": "An assistant may treat the suggested command as a requirement and test only boards on which it works."},
+      "interaction": {"challenge": "habit", "mitigation": "design", "why": "A leading request and a matching test list can jointly exclude a second fault."}
+    },
+    "duty": {
+      "bias": {"challenge": "habit", "mitigation": "design", "why": "A reviewer expecting L to succeed may overlook when reporting impossibility is compulsory."},
+      "failure": {"excluded": "The exercise stipulates the requirement directly. An assistant has no role in drafting it."},
+      "interaction": {"excluded": "At this step the reader receives the fixed requirement before any exchange about test selection."}
+    },
+    "checklist": {
+      "bias": {"challenge": "habit", "mitigation": "design", "why": "Starting with a preferred command can narrow the rows collected for the table."},
+      "failure": {"challenge": "habit", "mitigation": "design", "why": "A generated checklist could omit the combined fault and produce a spurious intersection."},
+      "interaction": {"challenge": "habit", "mitigation": "design", "why": "The engineer and assistant may each assume the other enumerated every case."}
+    },
+    "paired": {
+      "bias": {"challenge": "habit", "mitigation": "design", "why": "The engineer may discard the second amber observation as a duplicate before comparing outcomes."},
+      "failure": {"challenge": "habit", "mitigation": "design", "why": "An assistant might collapse the two rows on the basis of their identical scan."},
+      "interaction": {"challenge": "habit", "mitigation": "design", "why": "An engineer asking for distinct scans may receive a list with only the first amber board."}
+    },
+    "verdict": {
+      "bias": {"challenge": "habit", "mitigation": "design", "why": "Choosing L on the first board may discourage a full intersection test."},
+      "failure": {"challenge": "habit", "mitigation": "design", "why": "A model may infer universal success from a generated suite restricted to the first board."},
+      "interaction": {"challenge": "habit", "mitigation": "design", "why": "Agreement on L can conceal that both parties relied on the same incomplete list."}
+    },
+    "test": {
+      "bias": {"challenge": "habit", "mitigation": "design", "why": "The reviewer may ask only how the preferred output can be confirmed."},
+      "failure": {"challenge": "habit", "mitigation": "design", "why": "A generated test may use the proposed rule itself as its expected result."},
+      "interaction": {"challenge": "habit", "mitigation": "design", "why": "The question can steer both fixture selection and generation of expected outputs."}
+    },
+    "habit": {
+      "bias": {"challenge": "habit", "mitigation": "design", "why": "Compare an engineer seeking confirmation with one seeking a counterexample."},
+      "failure": {"challenge": "habit", "mitigation": "design", "why": "With both fixtures available, count omissions under a neutral request."},
+      "interaction": {"challenge": "habit", "mitigation": "design", "why": "Vary the engineer’s wording while holding the assistant and both fixtures fixed."}
+    },
+    "offered": {
+      "bias": {"challenge": "habit", "mitigation": "design", "why": "An early success with L can anchor the search on that command before the full case list is known."},
+      "failure": {"challenge": "habit", "mitigation": "design", "why": "An assistant might report that L always works after testing only the first board."},
+      "interaction": {"challenge": "habit", "mitigation": "design", "why": "The engineer may treat a generated single-board success as independent support for a preferred rule."}
+    },
+    "widen": {
+      "bias": {"challenge": "habit", "mitigation": "design", "why": "A reviewer may keep the initial restriction after admitting the second board."},
+      "failure": {"challenge": "habit", "mitigation": "design", "why": "An assistant may add the new fixture while retaining the old expected output for amber."},
+      "interaction": {"challenge": "habit", "mitigation": "design", "why": "An instruction to preserve the old tests can lead the assistant to carry a withdrawn expectation into the expanded case."}
+    },
+    "transferCase": {
+      "bias": {"challenge": "habit", "mitigation": "design", "why": "A reader may carry over the habit of testing two cases at a time and overlook that no cartridge serves all three housings."},
+      "failure": {"excluded": "This assessment requires a reader to derive the cartridge rule without a model generating answers."},
+      "interaction": {"excluded": "The unaided attempt takes place before feedback and permits no exchange with an assistant."}
+    }
+  }
+}

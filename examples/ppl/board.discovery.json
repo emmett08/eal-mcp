@@ -1,0 +1,80 @@
+{
+  "format": "PPL-discovery/1",
+  "documents": {
+    "eto:board": {
+      "path": "examples/eto/board.eto",
+      "sha256": "b4e1d57eae1d0ef9b756a246ae3287d809a1776ad4a549ca1aac735a248836b5"
+    },
+    "eto:rules": {
+      "path": "examples/ppl/rules.eto",
+      "sha256": "d2e794997bee8a315c040fecfcebd836675ae9083105a0a4b1ceb2a62a93fbd2"
+    },
+    "ejl:rules": {
+      "path": "examples/ppl/rules.ejl",
+      "sha256": "7fd3e7e86aa846c6b65a8db29c69793bdc6acb8aae7f2ca8c79a2946ca8d6497"
+    },
+    "math:board": {
+      "path": "examples/ppl/board.math.json",
+      "sha256": "e65440eaa014a17f220b2becb404520ee607c97a699549bd8cf64cefdebc1726"
+    },
+    "brief:board": {
+      "path": "examples/ppl/board.brief.json",
+      "sha256": "c01652c29c7ae28edd71ec04ba42ca452d07208286e8def12ae1209f248b3290"
+    }
+  },
+  "definitions": {
+    "action": "Action",
+    "allowed": "AllowedSet",
+    "cell": "Cell",
+    "joint": "CommonAction"
+  },
+  "assumptions": {
+    "onlyOpen": "first board",
+    "hypotheses": "general"
+  },
+  "results": {
+    "CellNecessity": {
+      "kind": "lemma",
+      "state": "necessary",
+      "proof": "same"
+    },
+    "CellChoice": {
+      "kind": "theorem",
+      "state": "equivalent",
+      "proof": "choice"
+    }
+  },
+  "expect": {
+    "brief:board.Setup": [
+      "problem",
+      "procedure"
+    ],
+    "brief:board.Transfer": [
+      "transfer"
+    ],
+    "brief:board.Verification": [
+      "challenge",
+      "mitigate"
+    ],
+    "eto:board.G2": [
+      "evidence",
+      "apply"
+    ]
+  },
+  "tex": {
+    "rules": {
+      "file": {
+        "path": "examples/ppl/board.tex",
+        "sha256": "48b0dfa88a10fa9d653a870db3da79d407c72e8da05225de1b17a7dfffae4ef4"
+      },
+      "bindings": {
+        "definition.1": "allowed",
+        "assumption.1": "hypotheses",
+        "lemma.1": "necessary",
+        "proof.1": "same",
+        "theorem.1": "equivalent",
+        "proof.2": "choice"
+      }
+    }
+  }
+}

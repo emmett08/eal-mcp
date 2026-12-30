@@ -1,0 +1,90 @@
+{
+  "applications": {},
+  "stages": {
+    "request": {
+      "bias": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "Anchoring on the logger’s top rate may turn a question about three devices into a question about one."
+      },
+      "failure": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "An assistant may accept the premise that 80 works without testing it."
+      },
+      "interaction": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "Asking for reasons to accept 80 may prompt the assistant to repeat the suggestion as a fact."
+      }
+    },
+    "filter": {
+      "bias": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "Selective attention to the logger could conceal the two restrictions on 80."
+      },
+      "failure": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "The assistant may combine the lists by retaining rates accepted by any device."
+      },
+      "interaction": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "An engineer who checks only the generated list of survivors cannot see which device checks were omitted."
+      }
+    },
+    "choice": {
+      "bias": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "An engineer may rank the rates before checking whether each device accepts them."
+      },
+      "failure": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "The assistant may return the largest number in the source lists even after computing the intersection."
+      },
+      "interaction": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "Agreement about a preferred rate can discourage either party from checking its membership in all three lists."
+      }
+    },
+    "leadingRate": {
+      "bias": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "A reviewer expecting anchoring may overlook a transcription error in the input lists."
+      },
+      "failure": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "The assistant may invent a reason for the original failure without inspecting the actual inputs."
+      },
+      "interaction": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "Changing both the prompt and the supplied lists would conflate wording effects with changes to the data."
+      }
+    },
+    "formats": {
+      "bias": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "A learner may retain the first choice after the editor loses a capability."
+      },
+      "failure": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "An assistant assessing a submitted answer might reuse its original table when scoring the changed case."
+      },
+      "interaction": {
+        "challenge": "leadingRate",
+        "mitigation": "crossCheck",
+        "why": "If a marker accepts an automated score without checking the revised row, both may miss an invalid choice. Keep assistance out of the learner’s attempt."
+      }
+    }
+  }
+}

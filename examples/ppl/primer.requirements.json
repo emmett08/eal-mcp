@@ -1,0 +1,253 @@
+{
+  "format": "PPL-requirements/1",
+  "plan": "Primer",
+  "revision": "synthetic-primer/2",
+  "audience": "Engineers who can read short lists and compare whole numbers.",
+  "units": [
+    "selection"
+  ],
+  "before_theory": [],
+  "imports": {},
+  "documents": {
+    "brief:primer": {
+      "path": "examples/ppl/primer.brief.json",
+      "sha256": "29e659491ede60d61a4dba320d84c458e1e158aa74ffd0ca9838d89dcb6f4d31"
+    }
+  },
+  "obligations": {
+    "request": {
+      "unit": "selection",
+      "role": "problem",
+      "requires": [],
+      "sources": [
+        "brief:primer.Rate"
+      ]
+    },
+    "rate": {
+      "unit": "selection",
+      "role": "question",
+      "requires": [
+        "request"
+      ],
+      "sources": [
+        "brief:primer.Rate"
+      ]
+    },
+    "collection": {
+      "unit": "selection",
+      "role": "define",
+      "requires": [],
+      "sources": [
+        "brief:primer.Operations"
+      ],
+      "term": "Set",
+      "components": [],
+      "scope": "general"
+    },
+    "member": {
+      "unit": "selection",
+      "role": "define",
+      "requires": [
+        "collection"
+      ],
+      "sources": [
+        "brief:primer.Operations"
+      ],
+      "term": "Membership",
+      "components": [
+        "collection"
+      ],
+      "scope": "general"
+    },
+    "sets": {
+      "unit": "selection",
+      "role": "define",
+      "requires": [
+        "collection",
+        "member"
+      ],
+      "sources": [
+        "brief:primer.Operations"
+      ],
+      "term": "FiniteSet",
+      "components": [
+        "collection",
+        "member"
+      ],
+      "scope": "general"
+    },
+    "subset": {
+      "unit": "selection",
+      "role": "define",
+      "requires": [
+        "collection",
+        "member"
+      ],
+      "sources": [
+        "brief:primer.Operations"
+      ],
+      "term": "Subset",
+      "components": [
+        "collection",
+        "member"
+      ],
+      "scope": "general"
+    },
+    "intersection": {
+      "unit": "selection",
+      "role": "define",
+      "requires": [
+        "collection",
+        "member"
+      ],
+      "sources": [
+        "brief:primer.Operations"
+      ],
+      "term": "Intersection",
+      "components": [
+        "collection",
+        "member"
+      ],
+      "scope": "general"
+    },
+    "empty": {
+      "unit": "selection",
+      "role": "define",
+      "requires": [
+        "collection",
+        "member"
+      ],
+      "sources": [
+        "brief:primer.Operations"
+      ],
+      "term": "EmptySet",
+      "components": [
+        "collection",
+        "member"
+      ],
+      "scope": "general"
+    },
+    "priority": {
+      "unit": "selection",
+      "role": "define",
+      "requires": [
+        "sets"
+      ],
+      "sources": [
+        "brief:primer.Operations"
+      ],
+      "term": "PreferenceOrder",
+      "components": [
+        "sets"
+      ],
+      "scope": "general"
+    },
+    "filter": {
+      "unit": "selection",
+      "role": "demonstrate",
+      "requires": [
+        "request",
+        "intersection",
+        "sets",
+        "subset"
+      ],
+      "sources": [
+        "brief:primer.Check"
+      ]
+    },
+    "choice": {
+      "unit": "selection",
+      "role": "derive",
+      "requires": [
+        "filter",
+        "priority"
+      ],
+      "sources": [
+        "brief:primer.Check"
+      ]
+    },
+    "chosen": {
+      "unit": "selection",
+      "role": "answer",
+      "requires": [
+        "rate",
+        "choice"
+      ],
+      "sources": [
+        "brief:primer.Check"
+      ],
+      "question": "rate",
+      "finding": "choice"
+    },
+    "leadingRate": {
+      "unit": "selection",
+      "role": "challenge",
+      "requires": [
+        "request",
+        "chosen"
+      ],
+      "sources": [
+        "brief:primer.Review"
+      ],
+      "status": "hypothesis"
+    },
+    "crossCheck": {
+      "unit": "selection",
+      "role": "mitigate",
+      "requires": [
+        "leadingRate",
+        "filter",
+        "choice"
+      ],
+      "sources": [
+        "brief:primer.Review"
+      ],
+      "challenge": "leadingRate"
+    },
+    "formats": {
+      "unit": "selection",
+      "role": "transfer",
+      "requires": [
+        "filter",
+        "choice",
+        "empty",
+        "crossCheck"
+      ],
+      "sources": [
+        "brief:primer.Formats"
+      ],
+      "worked": "filter",
+      "status": "designed"
+    },
+    "finish": {
+      "unit": "selection",
+      "role": "conclude",
+      "requires": [
+        "chosen",
+        "formats",
+        "crossCheck"
+      ],
+      "sources": [
+        "brief:primer.Check"
+      ]
+    }
+  },
+  "questions": {
+    "rate": "chosen"
+  },
+  "outcomes": [
+    {
+      "ability": "Choose a common option and recognise when no option remains.",
+      "worked": "filter",
+      "transfer": "formats",
+      "criteria": [
+        "joint",
+        "changed"
+      ]
+    }
+  ],
+  "editions": [
+    "print",
+    "screen"
+  ]
+}
