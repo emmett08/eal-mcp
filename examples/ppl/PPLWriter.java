@@ -15,7 +15,7 @@ public final class PPLWriter {
             "criterion", "task", "context", "solution", "fatal", "status", "inputs",
             "obtain", "operation", "warrant", "output", "stop", "remedy", "premises", "rubric");
 
-    private static String quote(String text) {
+    static String quote(String text) {
         var out = new StringBuilder("\"");
         for (int i = 0; i < text.length(); i++) {
             char ch = text.charAt(i);
@@ -34,7 +34,7 @@ public final class PPLWriter {
         return out.append('"').toString();
     }
 
-    private static String array(List<String> values, boolean quoted) {
+    static String array(List<String> values, boolean quoted) {
         var out = new StringJoiner(", ", "[", "]");
         for (String item : values) out.add(quoted ? quote(item) : item);
         return out.toString();

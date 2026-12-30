@@ -5,6 +5,15 @@ grammar PPL;
 document
     : 'PPL/1' 'plan' name 'contract' STRING '{' unitBlock+ shortcut* '}' EOF
     ;
+// A second entry point composes version 1 chapters without changing them.
+manuscript : 'PPL/1' 'manuscript' name 'contract' STRING '{'
+             chapter+ supply* profile+ itinerary+ '}' EOF ;
+chapter    : 'chapter' name ';' ;
+supply     : 'supply' name '.' name 'from' name '.' name ';' ;
+profile    : 'profile' name 'knows' '[' (name (',' name)*)? ']' ';' ;
+itinerary  : 'route' name 'for' name style ';' ;
+style      : 'theory-first' | 'example-first' | 'remediation' ;
+
 unitBlock : 'unit' name '{' step+ '}' ;
 shortcut  : 'shortcut' name 'to' name ';' ;
 step      : (ROLE | SHARED) name STRING attribute* ';' ;
@@ -20,6 +29,7 @@ attribute
 binding : name ':' STRING ;
 name
     : ID | ROLE | SHARED | LIST_FIELD | ID_FIELD | TEXT_FIELD | MAP_FIELD
+    | 'manuscript' | 'chapter' | 'supply' | 'from' | 'profile' | 'knows' | 'route' | 'for' | style
     | 'plan' | 'contract' | 'unit' | 'shortcut' | 'to' | 'sources' | 'anchors'
     ;
 

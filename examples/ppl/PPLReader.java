@@ -42,13 +42,25 @@ public final class PPLReader extends PPLBaseVisitor<PPLReader.Field> {
                 + ":" + token.getLine() + ":" + (token.getCharPositionInLine() + 1) + " " + message);
     }
 
-    public static Plan parse(String file, String source) {
+    static PPLParser parser(String file, String source) {
         var lexer = new PPLLexer(CharStreams.fromString(source, file));
         lexer.removeErrorListeners();
         lexer.addErrorListener(ERRORS);
         var parser = new PPLParser(new CommonTokenStream(lexer));
         parser.removeErrorListeners();
         parser.addErrorListener(ERRORS);
+        return parser;
+    }
+
+    public static Plan parse(String file, String source) {
+        return new PPLReader().lower(parser(file, source).document());
+    }
+
+    static boolean manuscript(PPLParser parser) {
+        return "manuscript".equals(parser.getInputStream().LT(2).getText());
+    }
+
+    static Plan chapter(PPLParser parser) {
         return new PPLReader().lower(parser.document());
     }
 
@@ -115,7 +127,7 @@ public final class PPLReader extends PPLBaseVisitor<PPLReader.Field> {
 
     // STRING has already checked escape syntax. Reject unpaired UTF-16 escapes
     // before output encoding could silently replace a character.
-    private static String decode(TerminalNode node) {
+    static String decode(TerminalNode node) {
         String token = node.getText();
         var out = new StringBuilder();
         for (int i = 1; i < token.length() - 1; i++) {

@@ -89,8 +89,16 @@ public final class PPLFrontend {
 
     static String run(String operation, String source) {
         return switch (operation) {
-            case "parse" -> PPLWriter.json(PPLReader.parse(INPUT, source)) + "\n";
-            case "format" -> PPLWriter.format(PPLReader.parse(INPUT, source));
+            case "parse", "format" -> {
+                var parser = PPLReader.parser(INPUT, source);
+                boolean json = operation.equals("parse");
+                if (PPLReader.manuscript(parser)) {
+                    var book = PPLManuscript.read(parser.manuscript());
+                    yield json ? book.json() + "\n" : book.format();
+                }
+                var plan = PPLReader.chapter(parser);
+                yield json ? PPLWriter.json(plan) + "\n" : PPLWriter.format(plan);
+            }
             case "eto" -> PPLWriter.index(eto(source)) + "\n";
             case "owners" -> PPLWriter.index(outline(source).owners) + "\n";
             case "ejl" -> PPLWriter.index(ejl(source)) + "\n";
