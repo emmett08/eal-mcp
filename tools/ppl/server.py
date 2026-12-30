@@ -53,7 +53,7 @@ def build_server(contract, root, *, z3=False, rendered_root=None):
 
     @app.tool(annotations=hints)
     def ppl_parse(source: str) -> dict[str, Any]:
-        """Parse complete PPL/1 text and return the plan with source locations."""
+        """Parse a PPL/1 chapter or manuscript. Chapter steps include source locations."""
         return run("parse", source)
 
     @app.tool(annotations=hints)
@@ -68,7 +68,7 @@ def build_server(contract, root, *, z3=False, rendered_root=None):
 
     @app.tool(annotations=hints)
     def ppl_trace(source: str) -> dict[str, Any]:
-        """Verify the plan and include the available trace in both directions."""
+        """Verify and return two-way traces. Manuscripts include synthesised orders."""
         return run("trace", source)
 
     return app

@@ -85,7 +85,7 @@ def documents(root, declarations, frontend):
     return index, claims, results
 
 
-def resolve(graph, symbols, indexed):
+def resolve(graph, symbols, indexed, *, complete=True):
     index, claims, results = indexed
     back = defaultdict(list)
     by = {s["id"]: s for s in graph.steps}
@@ -154,9 +154,9 @@ def resolve(graph, symbols, indexed):
             covered.update((ref, a) for ref in origins)
         for ref in s["sources"]:
             back[ref].append(s["id"])
-    require(set(index) == set(back), "PPL_COVERAGE", f"Unmapped sources {sorted(set(index)-set(back))[:6]}")
+    require(not complete or set(index) == set(back), "PPL_COVERAGE", f"Unmapped sources {sorted(set(index)-set(back))[:6]}")
     missing = {(ref, a) for ref, refs in sites.items() for a in refs if a.partition(":")[0] in KINDS} - covered
-    require(not missing, "PPL_ANCHOR", f"Unmapped ETO occurrences {sorted(missing)[:4]}")
+    require(not complete or not missing, "PPL_ANCHOR", f"Unmapped ETO occurrences {sorted(missing)[:4]}")
     require(raised <= questions.keys(), "PPL_ANCHOR", "Missing teaching destination for a raised question")
     return {"sources": dict(back), "anchors": sorted(covered), "anchor_uses": dict(anchor_uses),
             "uses": {k: s["sources"] for k, s in by.items()}}

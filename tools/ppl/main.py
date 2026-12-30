@@ -43,6 +43,10 @@ def verify(source, contract, root, *, z3=False, rendered_root=None, details=Fals
                   solver={"status": "not_requested"})
     try:
         plan = frontend("parse", source)
+        if "manuscript" in plan:
+            from manuscript import review
+            require(smt_path is None, "PPL_INPUT", "Use --smt on an individual chapter")
+            return review(plan, contract, root, frontend, final_checks, rendered_root, details)
         graph = shape(contract, plan)
         digest = plan_digest(plan)
         report.update(plan=plan["plan"], digest=digest, contract=plan["contract"],
@@ -100,11 +104,13 @@ def verify(source, contract, root, *, z3=False, rendered_root=None, details=Fals
 def main():
     parser = argparse.ArgumentParser(description="PPL/1 teaching plans")
     modes = parser.add_subparsers(dest="mode", required=True)
-    for name in ("parse", "format", "digest", "check", "serve"):
+    for name in ("parse", "format", "digest", "check", "serve", "discover", "outlines", "synthesise"):
         sub = modes.add_parser(name)
         if name != "serve":
             sub.add_argument("file", type=Path)
-        if name in ("check", "serve"):
+        if name == "discover":
+            sub.add_argument("--root", type=Path, default=Path.cwd())
+        if name in ("check", "serve", "synthesise"):
             sub.add_argument("--requirements", required=True, type=Path)
             sub.add_argument("--root", type=Path, default=Path.cwd())
             sub.add_argument("--z3", action="store_true")
@@ -113,8 +119,18 @@ def main():
             sub.add_argument("--details", action="store_true")
             sub.add_argument("--smt", type=Path, help="write the counterexample query to a new file")
     args = parser.parse_args()
+    if args.mode == "outlines":
+        import outlines
+        report = outlines.scan(args.file, frontend)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0 if report["structure"] == "pass" else 1
     if args.mode != "serve":
         raw = sources.read(args.file)
+        if args.mode == "discover":
+            import discovery
+            report = discovery.discover(args.root, load_json(raw.decode("utf-8")), frontend)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 0
         if args.mode == "digest":
             print(fingerprint(load_json(raw.decode("utf-8"))))
             return 0
@@ -125,6 +141,10 @@ def main():
             print(json.dumps(frontend("parse", raw), ensure_ascii=False, indent=2))
             return 0
     contract = load_json(sources.read(args.requirements).decode("utf-8"))
+    if args.mode == "synthesise":
+        require(isinstance(contract, dict) and contract.get("format") == "PPL-manuscript/1",
+                "PPL_INPUT", "Synthesis requires a manuscript inventory")
+        args.details, args.smt = True, None
     if args.mode == "serve":
         from server import serve
         serve(contract, args.root, z3=args.z3, rendered_root=args.rendered)
