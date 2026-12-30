@@ -1,0 +1,27 @@
+% Synthetic mathematical companion. All cases sharing a reading need one command.
+\begin{definition}\label{def:allowed}
+An allowed set $A(x)$ contains the actions meeting the requirement in case $x$.
+\end{definition}
+
+\begin{assumption}
+The non-empty sets of cases and actions are finite. The observation function
+is $m$. We may choose actions independently for different readings.
+\end{assumption}
+
+\begin{lemma}\label{CellNecessity}
+A rule satisfying $d(m(x))\in A(x)$ for every case must choose a common
+action for each set of cases giving the same reading.
+\end{lemma}
+\begin{proof}
+Fix a possible reading $y$. Every case with $m(x)=y$ requires $d(y)\in A(x)$.
+\end{proof}
+
+\begin{theorem}\label{CellChoice}
+A rule meeting the requirement in every case exists exactly when
+each possible reading permits a common action.
+\end{theorem}
+\begin{proof}
+Necessity follows from the lemma. Order the actions. For each possible
+reading take the first common action. Independence allows these choices
+to form one rule and each case receives an allowed action.
+\end{proof}

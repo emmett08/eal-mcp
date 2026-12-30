@@ -1,0 +1,7 @@
+{
+  "Rate": "A synthetic data logger, link and decoder must use one sampling rate. Choose the highest rate all three support. Give a reason for rejecting each faster candidate.",
+  "Operations": "Introduce membership, finite sets, subsets and intersection. Distinguish an empty selection from a choice among several options. Specify the order of preference.",
+  "Check": "Verify the chosen rate against each list and explain what would happen if the lists shared no rate.",
+  "Formats": "Choose a common file format across three tools, then remove one capability. Assess whether the learner tests every condition and recognises infeasibility.",
+  "Review": "Test whether a leading request hides a conflicting device limit. Compare that hypothesis with a transcription error. Require independent checks of the input lists and the surviving options."
+}

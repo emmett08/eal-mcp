@@ -1,0 +1,9 @@
+discipline Selection {
+    proposition Choice {
+        statement "A deterministic rule on the observable values can meet the requirement in every case exactly when each value permits at least one common action."
+        justification "Any output of the rule must be permitted throughout the group that receives it. Conversely, take one member of each non-empty intersection to construct a rule."
+        defeater undercutter "An additional input may let the controller distinguish cases inside a group."
+        scope "Finite non-empty sets of cases and actions, a fixed observation function and independently selectable actions across groups."
+        applies_to [rules.C1]
+    }
+}

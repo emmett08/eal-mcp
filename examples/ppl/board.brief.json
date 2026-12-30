@@ -1,0 +1,7 @@
+{
+  "Setup": "Synthetic decision exercise. A controller receives one scan, with no clock, history or second attempt. Its possible commands are the three square placements L, M and R and the report NONE. The report is correct exactly when no placement works.",
+  "Initial": "The first test uses a board with one open connection. Its scan reads amber. All three placements work. Ask the reader to try a command before offering a general test.",
+  "Expansion": "A second board has the same open connection and an additional short circuit. It also reads amber. No placement works. Treat both rows as stipulated data and the expanded two-row table as the whole task for this exercise.",
+  "Verification": "Check the two required outcomes independently. Examine how an engineer and a test generator could omit the second row. Preserve alternative explanations and the cost and limits of the check.",
+  "Transfer": "Without assistance, select a cartridge for three filter housings that give the same reading. The permitted pairs are blue or grey, grey or red, and red or blue. Require a lower bound and a construction for the number of distinct observations needed."
+}

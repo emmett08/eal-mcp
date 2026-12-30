@@ -1,0 +1,43 @@
+{
+  "format": "PPL-discovery/1",
+  "documents": {
+    "brief:primer": {
+      "path": "examples/ppl/primer.brief.json",
+      "sha256": "29e659491ede60d61a4dba320d84c458e1e158aa74ffd0ca9838d89dcb6f4d31"
+    }
+  },
+  "definitions": {
+    "collection": "Set",
+    "member": "Membership",
+    "sets": "FiniteSet",
+    "subset": "Subset",
+    "intersection": "Intersection",
+    "empty": "EmptySet",
+    "priority": "PreferenceOrder"
+  },
+  "assumptions": {},
+  "results": {},
+  "tex": {},
+  "expect": {
+    "brief:primer.Rate": [
+      "problem",
+      "question"
+    ],
+    "brief:primer.Operations": [
+      "define"
+    ],
+    "brief:primer.Check": [
+      "demonstrate",
+      "derive",
+      "answer",
+      "conclude"
+    ],
+    "brief:primer.Formats": [
+      "transfer"
+    ],
+    "brief:primer.Review": [
+      "challenge",
+      "mitigate"
+    ]
+  }
+}

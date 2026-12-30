@@ -58,10 +58,27 @@ DJL     : 'djl:'    -> mode(PROJECT) ;
 EJL     : 'ejl:'    -> mode(PROJECT) ;
 KNOWLEDGE : 'knowledge:' -> mode(PROJECT) ;
 
+// Instructional links and risk references share the final machine group.
+PROBLEM     : 'problem:'     -> mode(PROJECT) ;
+QUESTION    : 'question:'    -> mode(PROJECT) ;
+STAGE       : 'stage:'       -> mode(PROJECT) ;
+ANSWERS     : 'answers:'     -> mode(PROJECT) ;
+BUILDS      : 'builds:'      -> mode(PROJECT) ;
+RAISES      : 'raises:'      -> mode(PROJECT) ;
+BIAS        : 'bias:'        -> mode(PROJECT) ;
+FAILURE     : 'failure:'     -> mode(PROJECT) ;
+INTERACTION : 'interaction:' -> mode(PROJECT) ;
+MITIGATION  : 'mitigation:'  -> mode(PROJECT) ;
+RESIDUAL    : 'residual:'    -> mode(PROJECT) ;
+
 // Outside a group, "two uses: one ..." and "an alloy: brass" are prose.
 // Inside a group, spaces around a reserved colon must not hide a bad reference.
+fragment PROGRESSION options { caseInsensitive=true; }
+    : 'problem' | 'question' | 'stage' | 'answers' | 'builds' | 'raises'
+    | 'bias' | 'failure' | 'interaction' | 'mitigation' | 'residual'
+    ;
 fragment BINDING
-    : [dD][eE][fF] | [uU][sS][eE][sS]
+    : PROGRESSION | [dD][eE][fF] | [uU][sS][eE][sS]
     | [mM][cC][mM][aA][sS] | [mM][uU][tT][aA][tT][iI][oO][nN]
     | [dD][jJ][lL] | [eE][jJ][lL] | [kK][nN][oO][wW][lL][eE][dD][gG][eE]
     ;
@@ -82,6 +99,13 @@ OTHER_SPACE : HORIZONTAL+ ;
 PUNCT   : ~[\u0000-\u0020\u007F-\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000] ;
 
 mode PROJECT;
+// A catalogue code is a single target. Its kind is checked by the parser.
+// Keep the dot and leading zeroes of the published identifier intact.
+fragment PAIR : [0-9] [0-9] ;
+HUMAN_ID       : 'H' PAIR '.' PAIR -> mode(SYMBOL) ;
+FAILURE_ID     : ('F' PAIR '.' PAIR | 'X' PAIR) -> mode(SYMBOL) ;
+INTERACTION_ID : 'I' PAIR -> mode(SYMBOL) ;
+MITIGATION_ID  : 'M' PAIR -> mode(SYMBOL) ;
 TOPIC   : [a-z] [a-z0-9-]* -> mode(SYMBOL) ;
 // A space or line end after a prose colon preserves the original boundary.
 AFTER_SPACE : SPACE -> type(SPACE), mode(PROSE) ;

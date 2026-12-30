@@ -19,6 +19,11 @@ permissions, and any custom implementations live beside them. The runtime
 collects observations and evaluates the argument under those choices. EngArg can
 help author the package, while EAL executes it independently.
 
+For a chapter or course, use [PPL/1](ppl.md) to trace a reader’s route
+from the engineering problem to the proof and its application. The
+[language reference](ppl-reference.md) specifies how to bind the plan
+to an outline, its justifications and mathematical results.
+
 ## Run one complete argument
 
 Begin with [installation and a first run](getting-started.md). The guide uses a

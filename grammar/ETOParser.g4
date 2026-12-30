@@ -24,7 +24,9 @@ body : proposition annotation? ;
 proposition : atom ((SPACE | OTHER_SPACE)? atom)* ;
 atom : WORD | MENTION | ASCII_LABEL | FILE_NAME | ANCHOR_TAG | LPAREN | PUNCT
      | ALLOY | ABA | ASPIC | DELP | ADF | CP | MCMAS | MUTATION
-     | DEF | USES | DJL | EJL | KNOWLEDGE | OTHER_CASE ;
+     | DEF | USES | DJL | EJL | KNOWLEDGE | OTHER_CASE
+     | PROBLEM | QUESTION | STAGE | ANSWERS | BUILDS | RAISES
+     | BIAS | FAILURE | INTERACTION | MITIGATION | RESIDUAL ;
 
 // Preserve order and kind. The consumer checks ownership against the
 // enclosing label, repeated references and resolution across outlines.
@@ -47,4 +49,15 @@ reference
     | DJL    TOPIC DOT NAME    # djlReference
     | EJL    TOPIC DOT NAME    # ejlReference
     | KNOWLEDGE TOPIC DOT NAME # knowledgeReference
+    | PROBLEM  TOPIC DOT NAME  # problemReference
+    | QUESTION TOPIC DOT NAME  # questionReference
+    | STAGE    TOPIC DOT NAME  # stageReference
+    | ANSWERS  TOPIC DOT NAME  # answersReference
+    | BUILDS   TOPIC DOT NAME  # buildsReference
+    | RAISES   TOPIC DOT NAME  # raisesReference
+    | BIAS        (TOPIC DOT NAME | HUMAN_ID)       # biasReference
+    | FAILURE     (TOPIC DOT NAME | FAILURE_ID)     # failureReference
+    | INTERACTION (TOPIC DOT NAME | INTERACTION_ID) # interactionReference
+    | MITIGATION  (TOPIC DOT NAME | MITIGATION_ID)  # mitigationReference
+    | RESIDUAL TOPIC DOT NAME  # residualReference
     ;

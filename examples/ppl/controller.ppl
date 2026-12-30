@@ -1,0 +1,10 @@
+PPL/1 manuscript Controller contract "c3de242b31b6272923d79975cca3a106354f6648d46fd824dbd1048bb13d0f51" {
+  chapter Primer;
+  chapter Board;
+  supply Board.finiteSets from Primer.sets;
+  profile Experienced knows [tables, functions];
+  profile Technician knows [tables];
+  route proofFirst for Experienced theory-first;
+  route tryFirst for Experienced example-first;
+  route prepare for Technician remediation;
+}

@@ -1,3 +1,6 @@
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.antlr.v4.runtime.misc.ParseCancellationException;
@@ -12,7 +15,7 @@ public final class ETOGrammarTest {
         return tree;
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
         checkSubscripts();
         checkManuscriptAnchors();
         checkBindings();
@@ -20,6 +23,14 @@ public final class ETOGrammarTest {
         checkDiscoveryReferences();
         checkJustificationAndKnowledge();
         checkEjlAnchors();
+        checkProgressionNavigation();
+        var board = Path.of("examples/eto/board.eto");
+        var example = new ETOReferences.Source(board.toString(), Files.readString(board));
+        if (!ETOReferences.resolve(List.of(example), Map.of(), Map.of()).stream()
+                .map(ETOReferences.Link::reference).toList().equals(List.of("builds:board.G2",
+                        "answers:board.CommonCommand", "raises:board.Test", "answers:board.Test", "builds:board.G3"))) {
+            throw new AssertionError("Unexpected board progression");
+        }
         checkNavigation();
         parse("C₁ x");
         parse("C₁ Possible uses:\r\n    G₁ Two uses: inspection and repair.");
@@ -267,6 +278,71 @@ public final class ETOGrammarTest {
                 || !refs.get(3).getText().equals("uses:lab.Load")
                 || !(refs.get(4) instanceof ETOParser.LeanReferenceContext)) {
             throw new AssertionError("Unexpected binding or lost prose");
+        }
+    }
+
+    private static void checkProgressionNavigation() {
+        var first = new ETOReferences.Source("lab/meter.eto", """
+                C₁ Can the sample be trusted? (problem:meter.Decide, question:meter.Trust, stage:meter.Observe).
+                    G₁₂ A previous value can persist (raises:review.Fresh, bias:H03.06, failure:F27.08, failure:X04, interaction:I12).
+                """);
+        var next = new ETOReferences.Source("review.eto", """
+                C₁ Check its age (bib:Manual) (answers:meter.Trust, builds:meter.G12, question:review.Fresh, mitigation:M01, residual:meter.Drift, ejl:meter.Delay).
+                    W₁ Use an independent clock (builds:prior.G12, answers:review.Fresh, builds:review.C1).
+                """);
+        String group = "problem:m.Task, question:m.Ask, stage:m.Selection, answers:m.Q, builds:m.G1, "
+                + "raises:m.Next, bias:m.Salience, failure:m.Fabrication, interaction:m.Loop, "
+                + "mitigation:m.Control, residual:m.Unknown";
+        var kinds = parse("C₁ x (" + group + ").").root().body().annotation().reference()
+                .stream().map(Object::getClass).toList();
+        if (!kinds.equals(List.of(ETOParser.ProblemReferenceContext.class, ETOParser.QuestionReferenceContext.class,
+                ETOParser.StageReferenceContext.class, ETOParser.AnswersReferenceContext.class,
+                ETOParser.BuildsReferenceContext.class, ETOParser.RaisesReferenceContext.class,
+                ETOParser.BiasReferenceContext.class, ETOParser.FailureReferenceContext.class,
+                ETOParser.InteractionReferenceContext.class, ETOParser.MitigationReferenceContext.class,
+                ETOParser.ResidualReferenceContext.class))) throw new AssertionError("Progression kinds " + kinds);
+
+        var links = ETOReferences.resolve(List.of(first, next), Map.of(), Map.of("prior", first.file()));
+        var finding = new ETOReferences.Site(first.file(), "G12");
+        var question = new ETOReferences.Site(next.file(), "C1");
+        if (!links.stream().map(l -> l.to().site()).toList().equals(List.of(question,
+                new ETOReferences.Site(first.file(), "C1"), finding, finding, question, question))
+                || !links.get(0).reference().equals("raises:review.Fresh")
+                || links.get(0).column() != first.text().lines().toList().get(1).indexOf("raises:") + 1) {
+            throw new AssertionError("Incorrect progression links " + links);
+        }
+        for (String ref : group.split(", ")) {
+            String tag = ref.substring(0, ref.indexOf(':'));
+            parse("C₁ Compare δ" + tag + ":x and my" + tag + ":y. A " + tag + ": more prose.");
+            rejectSyntax("C₁ x (" + tag.toUpperCase(java.util.Locale.ROOT) + ":m.A).");
+            for (String target : List.of("", "name", "m.1", "m.A.B", " m.A")) {
+                rejectSyntax("C₁ x (" + tag + ":" + target + ").");
+            }
+            rejectSyntax("C₁ x (" + tag + " :m.A).");
+            rejectSyntax("C₁ x (" + ref + "). More.");
+            rejectProgression("C₁ x (question:m.Q, question:m.Next).\n    G₁ y.\n    W₁ z ("
+                    + ref + ", " + ref + ").");
+        }
+        for (String bad : List.of("bias:F27.08", "interaction:H03.06", "mitigation:I12",
+                "failure:M01", "residual:X04", "problem:H03.06", "bias:H03.", "failure:F27.08.extra")) {
+            rejectSyntax("C₁ x (" + bad + ").");
+        }
+        for (String bad : List.of("C₁ x (answers:test.A).", "C₁ x (raises:test.A).",
+                "C₁ x (question:test.A, answers:test.A).", "C₁ x (builds:test.C1).",
+                "C₁ x (builds:test.G1).\n    G₁ y.", "C₁ x (builds:absent.C1).",
+                "C₁ x (answers:test.A).\n    G₁ y (question:test.A).",
+                "C₁ x (question:test.A).\n    G₁ y (question:test.A).")) {
+            rejectProgression(bad);
+        }
+    }
+
+    private static void rejectProgression(String text) {
+        try {
+            ETOReferences.resolve(List.of(new ETOReferences.Source("test.eto", text)), Map.of(),
+                    Map.of("m", "test.eto"));
+            throw new AssertionError("Accepted invalid progression " + text);
+        } catch (IllegalArgumentException expected) {
+            if (!expected.getMessage().startsWith("test.eto:")) throw expected;
         }
     }
 

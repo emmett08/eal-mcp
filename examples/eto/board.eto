@@ -1,0 +1,9 @@
+C₁ The controller needs more information than the scan provides to guarantee a correct choice (problem:board.SelectSquare, stage:board.Frame).
+    G₁ Can the controller use the same command for two boards that give the same scan? (question:board.CommonCommand).
+    A₁ The controller must light a working square in one attempt or report impossibility if none works (stage:board.Requirement).
+    G₂ With one open connection three squares work. An additional short circuit disables all three without changing the scan (stage:board.Observe).
+    W₁ The first board requires a placement and the second requires a report (builds:board.G2, answers:board.CommonCommand, raises:board.Test).
+    C₂ Which test could reveal the omission? (question:board.Test, stage:board.Verify).
+        R₁ An engineer may select only single faults and an assistant may reproduce that restriction in its tests (bias:H03.06, failure:X04, interaction:I12).
+        G₃ Compare the two boards under the same conditions and check the required command independently (answers:board.Test, mitigation:M01).
+        Q₁ This comparison leaves other combinations of faults untested (builds:board.G3, residual:board.OtherFaults).

@@ -54,6 +54,12 @@ public final class EJLCompanionTest {
                 || !links.get(0).target().toString().equals("clock.ejl:3:17")) {
             throw new AssertionError("Wrong locations, order or containing claims " + links);
         }
+        String annotated = OUTLINE.replace("ejl:clock.Coverage",
+                "stage:clock.Check, ejl:clock.Coverage, bias:H03.06, failure:X04");
+        if (!check(annotated, BACKGROUND).stream().map(EJLCompanion.Link::proposition).toList()
+                .equals(links.stream().map(EJLCompanion.Link::proposition).toList())) {
+            throw new AssertionError("Progression references changed EJL links");
+        }
         reject(OUTLINE.replace("clock.Error", "clock.Deadline"), BACKGROUND, "unique proposition");
         reject(OUTLINE.replace("clock.Error", "clock.Other"), BACKGROUND, "unique proposition");
         reject(OUTLINE.replace("clock.Error", "other.Error"), BACKGROUND, "wrong topic");

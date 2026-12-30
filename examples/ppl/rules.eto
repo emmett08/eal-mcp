@@ -1,0 +1,4 @@
+C₁ A single observation suffices to select a permitted action exactly when each group of cases giving that observation admits a common action (ejl:rules.Choice).
+    G₁ The cases and actions form finite non-empty sets. Each case yields one observation and specifies which actions are permitted.
+    W₁ The same observation requires the same choice. If each group admits a common action, choose one for each group independently.
+    Q₁ This argument concerns deterministic choices with no constraint coupling the choices across groups.
