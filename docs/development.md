@@ -175,6 +175,66 @@ link supplies a premise or declares a definition. Continue to use `def:`
 and `uses:` for ETO definitions. Parsing preserves the references without
 running a tool or verifying the evidence.
 
+### Trace engineering questions and risks
+
+Use the same final group for progression and risk references. Each prefix has
+its own parser alternative. A question can have several answers and a finding
+can contribute to several questions. The outline need not prescribe a fixed
+number of questions or a fixed list of engineering stages.
+
+| Reference | Meaning at this entry | Parser alternative |
+| --- | --- | --- |
+| `problem:board.SelectSquare` | Identify the engineering problem. | `problemReference` |
+| `question:board.CommonCommand` | Introduce a named engineering or mathematical question. | `questionReference` |
+| `stage:board.Observe` | Identify the engineering activity. | `stageReference` |
+| `answers:board.CommonCommand` | Contribute a finding to an earlier question. | `answersReference` |
+| `builds:board.G2` | Use an earlier finding at G₂ in the board outline. | `buildsReference` |
+| `raises:board.Test` | Point to a further question raised by this finding. | `raisesReference` |
+| `bias:H03.06` | Identify a relevant cognitive bias. | `biasReference` |
+| `failure:X04` | Identify a possible AI failure mode. | `failureReference` |
+| `interaction:I12` | Identify a human–AI or AI–AI interaction. | `interactionReference` |
+| `mitigation:M01` | Identify a proposed control. | `mitigationReference` |
+| `residual:board.OtherFaults` | Identify a remaining limitation or vulnerability. | `residualReference` |
+
+See the [worked board outline](../examples/eto/board.eto). In the example a
+test suite can miss a short circuit if both the engineer and the assistant
+consider only single faults. The annotations identify a possible mechanism.
+Checking the mechanism, testing the proposed control and assessing the
+remaining exposure require separate evidence.
+
+Use `topic.name` throughout. Four kinds also accept catalogue codes directly.
+Each `d` below denotes exactly one decimal digit. The lexer preserves leading
+zeroes and the parser checks the code family.
+
+| Prefix | Alternative forms | Examples |
+| --- | --- | --- |
+| `bias:` | `Hdd.dd` | `bias:H03.06` |
+| `failure:` | `Fdd.dd` or `Xdd` | `failure:F27.08`, `failure:X04` |
+| `interaction:` | `Idd` | `interaction:I12` |
+| `mitigation:` | `Mdd` | `mitigation:M01` |
+
+`ETOReferences.resolve` checks one ordered collection of outlines.
+
+- A qualified question name has one introduction across the collection.
+  An `answers:` link requires a strictly earlier introduction. A `raises:`
+  link can point anywhere in the collection, including a later chapter.
+  Both return links to the introduction. An unanswered question is permitted.
+- For `builds:`, use a topic and an ASCII entry label such as `board.G2`.
+  The resolver tries the title map under `board`, then `board.eto`, then
+  a unique supplied file with basename `board.eto`. For numbered filenames
+  register the topic explicitly, e.g. `Map.of("board", "10-board.eto")`.
+  The target must precede the use in source and line order. The look-ahead
+  rule for a claim's local definitions does not extend to these links.
+- Problem, stage, bias, failure, interaction, mitigation and residual keys
+  remain available in the parse tree. The consuming application checks them
+  against the chosen project and catalogue revision. The resolver produces
+  no navigation links for those keys. A key may recur on different lines.
+  Repeating the same reference within one group is an error.
+
+An answer link locates a contribution. Assess its sufficiency in the argument
+and check separately whether the reader has encountered its prerequisites.
+Existing definition, proof and EJL links keep their meanings.
+
 ### Follow ETO references
 
 The [Java example](../examples/eto/ETOReferences.java) separates recognition

@@ -3,6 +3,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.antlr.v4.runtime.BaseErrorListener;
@@ -53,6 +54,9 @@ public final class ETOReferences {
 
     private final Map<Site, Location> labels = new HashMap<>();
     private final Map<String, Location> definitions = new HashMap<>();
+    private final Map<String, Location> questions = new HashMap<>();
+    private final Map<String, List<String>> files = new HashMap<>();
+    private final Set<Location> earlier = new HashSet<>();
     // Only claims may look ahead, and only as far as their own subtree extends.
     private final Map<Site, Integer> subtreeEnd = new HashMap<>();
     private final Map<String, Location> localOwners = new HashMap<>();
@@ -64,8 +68,20 @@ public final class ETOReferences {
     public static List<Link> resolve(List<Source> sources, Map<Site, String> registered,
                                      Map<String, String> titles) {
         var index = new ETOReferences();
-        for (var source : sources) {
-            var tree = parse(source);
+        // A finding can raise a question whose introduction comes in another outline.
+        // Index those names without making later labels or definitions available.
+        var trees = sources.stream().map(ETOReferences::parse).toList();
+        for (int i = 0; i < sources.size(); i++) {
+            String file = sources.get(i).file();
+            String base = file.substring(1 + Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\')));
+            index.files.computeIfAbsent(base, k -> new ArrayList<>()).add(file);
+            var tree = trees.get(i);
+            index.indexQuestions(file, tree.root().start, tree.root().body());
+            for (var entry : tree.entry()) index.indexQuestions(file, entry.start, entry.body());
+        }
+        for (int i = 0; i < sources.size(); i++) {
+            var source = sources.get(i);
+            var tree = trees.get(i);
             index.localOwners.clear();
             var ancestors = new ArrayList<Site>();
             ancestors.add(new Site(source.file(), tree.root().start.getText()));
@@ -117,6 +133,28 @@ public final class ETOReferences {
         }
     }
 
+    private void indexQuestions(String file, Token label, ETOParser.BodyContext body) {
+        if (body.annotation() == null) return;
+        for (var ref : body.annotation().reference()) {
+            if (ref instanceof ETOParser.QuestionReferenceContext q) {
+                String key = q.TOPIC().getText() + "." + q.NAME().getText();
+                var here = new Location(new Site(file, label.getText()), label.getLine());
+                var previous = questions.putIfAbsent(key, here);
+                if (previous != null && !previous.equals(here)) {
+                    throw error(file, ref.start, key + " already introduced at " + previous);
+                }
+            }
+        }
+    }
+
+    private String outline(String topic, Map<String, String> titles) {
+        String base = topic + ".eto";
+        String alias = titles.getOrDefault(topic, titles.get(base));
+        if (alias != null) return alias;
+        var matches = files.getOrDefault(base, List.of());
+        return matches.size() == 1 ? matches.get(0) : null;
+    }
+
     private void visit(String file, Token label, ETOParser.BodyContext body,
                        Map<Site, String> registered, Map<String, String> titles) {
         var site = new Site(file, label.getText());
@@ -146,6 +184,16 @@ public final class ETOReferences {
                         }
                     }
                     link(from, ref.start, ref.getText(), to);
+                } else if (ref instanceof ETOParser.RaisesReferenceContext q) {
+                    String key = q.TOPIC().getText() + "." + q.NAME().getText();
+                    link(from, ref.start, ref.getText(), questions.get(key));
+                } else if (ref instanceof ETOParser.AnswersReferenceContext q) {
+                    var to = questions.get(q.TOPIC().getText() + "." + q.NAME().getText());
+                    link(from, ref.start, ref.getText(), earlier.contains(to) ? to : null);
+                } else if (ref instanceof ETOParser.BuildsReferenceContext b) {
+                    String target = outline(b.TOPIC().getText(), titles);
+                    var to = labels.get(new Site(target, b.NAME().getText()));
+                    link(from, ref.start, ref.getText(), earlier.contains(to) ? to : null);
                 } else if (definition && ref instanceof ETOParser.EalReferenceContext) {
                     if (hasEalName) throw error(file, ref.start, "ambiguous EAL term");
                     hasEalName = true;
@@ -158,6 +206,7 @@ public final class ETOReferences {
             var previous = definitions.putIfAbsent(owner, from);
             if (previous != null) throw error(file, label, owner + " already defined at " + previous);
         }
+        earlier.add(from);
     }
 
     private static final Pattern SUBSCRIPTS = Pattern.compile("[₀-₉]+");
