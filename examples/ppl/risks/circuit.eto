@@ -1,0 +1,10 @@
+C₁ Only 0.5 A guarantees compliance with the power limit on the available evidence.
+    G₁ Two series resistors have fixed resistances of either (5,7) or (8,4) Ω in installation order. Each may dissipate at most 7 W. The available steady currents are 0.5 A and 1 A. For resistance r and current i the power is i²r.
+    G₂ An exact 5 Ω reading concerns either the first resistor or a 5 Ω fixture. Which current keeps both parts within the limit in every compatible case?
+    R₁ An assistant proposes 1 A.
+        A₁ The proposal assumes that the leads touched the first resistor. The assistant may omit this condition (risk:circuit.Contact, failure:F16.16, fallacy:RA096, assessment:circuit.ContactCheck).
+            UM₁ Check the connections. The fixture gives the same reading with either pair installed. The original note leaves the subject open (mitigation:M15, mitigates:circuit.Contact, residual:circuit.Subject, remains:circuit.Contact, assessment:circuit.ConnectionReview).
+        W₁ With contact on the first resistor, only (5,7) fits. At 1 A the powers are 5 W and 7 W.
+    G₃ A second assistant checking only the first assistant’s list may inherit the omission of the fixture (risk:circuit.Verification, failure:F23.12, interacts:circuit.Contact).
+    W₂ Reconstruct the cases from the problem before seeing the proposed list. Both assistants could still rely on the same incomplete specification (mitigation:M08, mitigates:circuit.Verification, residual:circuit.Specification, remains:circuit.Verification).
+    G₄ With (8,4) installed and the leads on the fixture, 1 A gives 8 W in the first resistor. At 0.5 A neither resistor exceeds 2 W in any of the three compatible cases.

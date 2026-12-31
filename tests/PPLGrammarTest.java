@@ -87,6 +87,14 @@ public final class PPLGrammarTest {
         PPLFrontend.run("parse", plan("challenge risk \"Check\" anchors [failure:F27.12, "
                 + "bias:example.Limit, failure:example._issue, mitigation:example.Compare, "
                 + "interaction:example.Assent];"));
+        var extended = List.of("risk:board.Review", "fallacy:RA006", "interacts:board.Selection",
+                "mitigates:board.Review", "remains:board.Review", "assessment:board.Trial");
+        String sample = plan("challenge concern \"Check\" anchors [" + String.join(", ", extended) + "];");
+        String canonical = PPLFrontend.run("format", sample);
+        var reloaded = PPLReader.parse("roundtrip.ppl", canonical).units().get(0).steps().get(0);
+        check(reloaded.fields().get("anchors").equals(new PPLReader.Sequence(extended, false)),
+                "All six risk references round-trip in order, including leading zeroes");
+        check(canonical.equals(PPLFrontend.run("format", canonical)), "Stable risk references");
         var labels = PPLFrontend.eto("C₁ A.\n    UC₁₂ Check it (ejl:board.Claim).");
         check(labels.equals(Map.of("C1", List.of(), "UC12", List.of("ejl:board.Claim"))), "ETO labels");
         String owners = PPLFrontend.run("owners", """
@@ -134,6 +142,8 @@ public final class PPLGrammarTest {
         }
         for (String bad : List.of("problem:Board.Test", "answers:t", "bias:F23.02", "mitigation:I22",
                 "failure:M02", "interaction:H02.10", "failure:F3.10", "residual:X04",
+                "risk:Contact", "fallacy:I22", "fallacy:RA96", "fallacy:RA0096", "fallacy:board.Test",
+                "mitigates:M01", "remains:RA088", "interacts:I21", "assessment :board.Trial",
                 "stage :board.X", "question:t.1", "unknown:board.C2", "ejl:board.X")) {
             reject("parse", plan(step + " anchors [" + bad + "];"), "");
         }

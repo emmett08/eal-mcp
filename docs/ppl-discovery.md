@@ -51,7 +51,7 @@ manuscript check compares the result with the chapter contract and plan.
 | Member | What to supply |
 | --- | --- |
 | `format` | `"PPL-discovery/1"` |
-| `documents` | Independently selected ETO, EJL, mathematical and teaching files, using the [PPL source declarations](ppl-reference.md#source-resolution) |
+| `documents` | Independently selected ETO, EJL, mathematical, teaching and review files, using the [PPL source declarations](ppl-reference.md#source-resolution) |
 | `definitions` | Each definition step ID mapped to its one term ID |
 | `assumptions` | Each assumption step ID mapped to its scope |
 | `results` | Each mathematical result ID mapped to `kind`, `state` and `proof` |
@@ -76,8 +76,10 @@ the supporting lemma in the [board lesson](../examples/ppl/board.ppl).
 
 The chapter must register the same source files and revisions. Every
 source site must appear in the plan. Every ETO D site needs a definition
-step and every A site needs an assumption or evidence step. The eleven
-progression and risk anchor types must appear at their source sites.
+step and every A site needs an assumption or evidence step. Each
+progression and risk anchor must appear on a step citing its source site.
+The scan checks [review files](ppl-risks.md) without adding teaching sites
+for their entries.
 For example, adding `"eto:board.G2": ["evidence", "apply"]` to `expect`
 requires the author both to give the observed rows and to apply a result
 to them. Citing the rows only in a question would fail.

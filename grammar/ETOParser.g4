@@ -26,7 +26,8 @@ atom : WORD | MENTION | ASCII_LABEL | FILE_NAME | ANCHOR_TAG | LPAREN | PUNCT
      | ALLOY | ABA | ASPIC | DELP | ADF | CP | MCMAS | MUTATION
      | DEF | USES | DJL | EJL | KNOWLEDGE | OTHER_CASE
      | PROBLEM | QUESTION | STAGE | ANSWERS | BUILDS | RAISES
-     | BIAS | FAILURE | INTERACTION | MITIGATION | RESIDUAL ;
+     | BIAS | FAILURE | INTERACTION | MITIGATION | RESIDUAL
+     | FALLACY | RISK | MITIGATES | REMAINS | INTERACTS | ASSESSMENT ;
 
 // Preserve order and kind. The consumer checks ownership against the
 // enclosing label, repeated references and resolution across outlines.
@@ -60,4 +61,10 @@ reference
     | INTERACTION (TOPIC DOT NAME | INTERACTION_ID) # interactionReference
     | MITIGATION  (TOPIC DOT NAME | MITIGATION_ID)  # mitigationReference
     | RESIDUAL TOPIC DOT NAME  # residualReference
+    | FALLACY    FALLACY_ID     # fallacyReference
+    | RISK       TOPIC DOT NAME # riskDeclaration
+    | MITIGATES  TOPIC DOT NAME # mitigatesReference
+    | REMAINS    TOPIC DOT NAME # remainsReference
+    | INTERACTS  TOPIC DOT NAME # interactsReference
+    | ASSESSMENT TOPIC DOT NAME # assessmentReference
     ;

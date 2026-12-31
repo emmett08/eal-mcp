@@ -218,7 +218,7 @@ up to 16 MiB.
 
 ## Source resolution
 
-Document identifiers combine a kind (`eto`, `ejl`, `math` or `brief`)
+Document identifiers combine a kind (`eto`, `ejl`, `math`, `brief` or `review`)
 with a colon and a topic matching `[a-z][a-z0-9-]*`. A file record
 contains only `path` and `sha256`, the lower-case digest of the original bytes.
 The path is relative to the configured root and must resolve to a file
@@ -233,8 +233,11 @@ within it. This entry registers the [rules outline](../examples/ppl/rules.eto).
 }
 ```
 
-Append a dot and a record key matching `[A-Za-z0-9][A-Za-z0-9._:-]*`.
-Every cited record must exist and every registered record must be cited.
+Register a [review file](ppl-risks.md) as `review:topic` when the matching
+outline uses `fallacy:` or `assessment:`. The checker resolves these anchors
+directly against that file. For the other four kinds append a dot and a
+record key matching `[A-Za-z0-9][A-Za-z0-9._:-]*`. Every cited record must
+exist and every registered record must be cited.
 
 | Reference | Resolution |
 | --- | --- |
@@ -253,10 +256,10 @@ and `marker` (a non-empty literal occurring exactly once in the UTF-8 file).
 ### ETO anchors
 
 An unquoted anchor has a kind, a colon and a project reference matching
-`[a-z][a-z0-9-]*\.[A-Za-z_][A-Za-z0-9_]*`. Four kinds also accept
-catalogue codes. In the table each `dd` stands for two decimal digits.
-Each anchor must occur on a cited ETO site. Every occurrence of these
-eleven kinds needs coverage.
+`[a-z][a-z0-9-]*\.[A-Za-z_][A-Za-z0-9_]*`, except where the table permits
+or requires a catalogue code. Each `d` stands for one decimal digit.
+Every anchor must occur on a cited ETO site. Cover each occurrence of
+these kinds wherever the outline uses it.
 
 | Kind | Binding rule |
 | --- | --- |
@@ -268,6 +271,16 @@ eleven kinds needs coverage.
 | `bias`, `failure`, `interaction` | Bind to `challenge`. Catalogue forms are `bias:Hdd.dd`, `failure:Fdd.dd`, `failure:Xdd` and `interaction:Idd`. |
 | `mitigation` | Bind to `mitigate`. Catalogue form `mitigation:Mdd`. |
 | `residual` | Bind to `mitigate` or `limit`. |
+| `fallacy` | Bind to `challenge`. Requires the code form `fallacy:RAddd` and a registered test. |
+| `risk` | Declare one occurrence on one `challenge`. |
+| `interacts` | Bind to the new occurrence’s `challenge` and require a dependency on a control for the earlier occurrence. |
+| `mitigates` | Bind to a `mitigate` that names the declaration’s challenge. |
+| `remains` | Bind to that control or a `limit` that depends on a control for that occurrence. |
+| `assessment` | Keep with the reviewed occurrence, test, control or residual. Resolve the site and status in the review file. |
+
+The [risk reference](ppl-risks.md) describes how to combine these anchors.
+Python consumers can use `sources.ANCHOR_KINDS` for all seventeen kinds.
+`sources.KINDS` retains the original eleven for existing chapter inventories.
 
 Within one outline, `answers` and `builds` must point to earlier sites.
 A catalogue code identifies a reference by form. Reviewers must check

@@ -1,0 +1,77 @@
+{
+  "format": "PPL-requirements/1",
+  "plan": "Circuit",
+  "revision": "circuit/1",
+  "audience": "Engineers who can compute the power dissipated in an ideal resistor.",
+  "units": ["current"],
+  "before_theory": [],
+  "imports": {},
+  "documents": {
+    "eto:circuit": {"path": "examples/ppl/risks/circuit.eto", "sha256": "0b3477d7fb6821187f0878ee18c36bc001eb436ce06cf04b493c282297689d8b"},
+    "review:circuit": {"path": "examples/ppl/risks/review.json", "sha256": "0a28c0b98131eb5cc9a6f59208c6109b335fd0d8eee08e2097944fdf973858d6"}
+  },
+  "obligations": {
+    "choose": {
+      "unit": "current", "role": "problem", "requires": [],
+      "sources": ["eto:circuit.G1"]
+    },
+    "setting": {
+      "unit": "current", "role": "question", "requires": ["choose"],
+      "sources": ["eto:circuit.G2"]
+    },
+    "attempt": {
+      "unit": "current", "role": "demonstrate", "requires": ["choose"],
+      "sources": ["eto:circuit.G2", "eto:circuit.R1", "eto:circuit.W1"]
+    },
+    "contact": {
+      "unit": "current", "role": "challenge", "requires": ["attempt"],
+      "sources": ["eto:circuit.A1"],
+      "anchors": ["risk:circuit.Contact", "failure:F16.16", "fallacy:RA096", "assessment:circuit.ContactCheck"],
+      "status": "hypothesis"
+    },
+    "checkContact": {
+      "unit": "current", "role": "mitigate", "requires": ["contact", "attempt"],
+      "sources": ["eto:circuit.UM1"],
+      "anchors": ["mitigation:M15", "mitigates:circuit.Contact", "residual:circuit.Subject", "remains:circuit.Contact", "assessment:circuit.ConnectionReview"],
+      "challenge": "contact"
+    },
+    "verification": {
+      "unit": "current", "role": "challenge", "requires": ["checkContact"],
+      "sources": ["eto:circuit.G3"],
+      "anchors": ["risk:circuit.Verification", "failure:F23.12", "interacts:circuit.Contact"],
+      "status": "hypothesis"
+    },
+    "reconstruct": {
+      "unit": "current", "role": "mitigate", "requires": ["verification", "checkContact"],
+      "sources": ["eto:circuit.W2"],
+      "anchors": ["mitigation:M08", "mitigates:circuit.Verification", "residual:circuit.Specification", "remains:circuit.Verification"],
+      "challenge": "verification"
+    },
+    "cases": {
+      "unit": "current", "role": "derive", "requires": ["choose", "attempt", "checkContact", "reconstruct"],
+      "sources": ["eto:circuit.G4"]
+    },
+    "select": {
+      "unit": "current", "role": "answer", "requires": ["setting", "cases"],
+      "sources": ["eto:circuit.C1"],
+      "question": "setting", "finding": "cases"
+    },
+    "load": {
+      "unit": "current", "role": "transfer", "requires": ["cases", "select"],
+      "sources": ["eto:circuit.C1"],
+      "worked": "cases", "status": "designed"
+    },
+    "finish": {
+      "unit": "current", "role": "conclude", "requires": ["select", "load"],
+      "sources": ["eto:circuit.C1"]
+    }
+  },
+  "questions": {"setting": "select"},
+  "outcomes": [
+    {
+      "ability": "Distinguish a measurement from the identity of the object measured.",
+      "worked": "cases", "transfer": "load", "criteria": ["bound", "subject"]
+    }
+  ],
+  "editions": ["print"]
+}

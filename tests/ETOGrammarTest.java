@@ -24,6 +24,7 @@ public final class ETOGrammarTest {
         checkJustificationAndKnowledge();
         checkEjlAnchors();
         checkProgressionNavigation();
+        checkRiskNavigation();
         var board = Path.of("examples/eto/board.eto");
         var example = new ETOReferences.Source(board.toString(), Files.readString(board));
         if (!ETOReferences.resolve(List.of(example), Map.of(), Map.of()).stream()
@@ -343,6 +344,75 @@ public final class ETOGrammarTest {
             throw new AssertionError("Accepted invalid progression " + text);
         } catch (IllegalArgumentException expected) {
             if (!expected.getMessage().startsWith("test.eto:")) throw expected;
+        }
+    }
+
+    private static void checkRiskNavigation() {
+        String text = """
+                C₁ Can both settings be used? (risk:meter.Preference, bias:H03.01).
+                    A₁ The leads touched the resistor (fallacy:RA096, interacts:meter.Preference, risk:meter.Contact, assessment:meter.SourceCheck).
+                    W₁ Verify the photograph (mitigates:meter.Contact, mitigation:M05, mitigation:M14, remains:meter.Contact, residual:meter.Drift).
+                    Q₁ Check which part was installed (residual:meter.Identity, assessment:meter.Change, remains:meter.Contact).
+                """;
+        var tree = parse(text);
+        var refs = tree.entry(0).body().annotation().reference();
+        if (!(refs.get(0) instanceof ETOParser.FallacyReferenceContext)
+                || !refs.get(0).getText().equals("fallacy:RA096")
+                || !(refs.get(1) instanceof ETOParser.InteractsReferenceContext)
+                || !(refs.get(2) instanceof ETOParser.RiskDeclarationContext)
+                || !(refs.get(3) instanceof ETOParser.AssessmentReferenceContext)
+                || !(tree.entry(1).body().annotation().reference(0) instanceof ETOParser.MitigatesReferenceContext)
+                || !(tree.entry(1).body().annotation().reference(3) instanceof ETOParser.RemainsReferenceContext)) {
+            throw new AssertionError("Lost risk identifier, order or type");
+        }
+        var meter = new ETOReferences.Source("meter.eto", text);
+        var other = new ETOReferences.Source("other.eto", """
+                C₁ A separate test (risk:meter.Contact).
+                    G₁ Uncatalogued mechanism (risk:other.Display, interacts:meter.Contact).
+                    W₁ Check the argument (fallacy:RA052, assessment:other.Argument).
+                """);
+        var links = ETOReferences.resolve(List.of(meter, other), Map.of(), Map.of());
+        if (!links.stream().map(ETOReferences.Link::reference).toList().equals(List.of(
+                "interacts:meter.Preference", "mitigates:meter.Contact", "remains:meter.Contact",
+                "remains:meter.Contact", "interacts:meter.Contact"))
+                || !links.stream().map(l -> l.to().line()).toList().equals(List.of(1, 2, 2, 2, 1))
+                || !links.get(4).to().site().file().equals(other.file())
+                || links.get(1).column() != text.lines().toList().get(2).indexOf("mitigates:") + 1) {
+            throw new AssertionError("Incorrect occurrence edges " + links);
+        }
+        var borrowed = new ETOReferences.Source("other.eto",
+                "C₁ Wrong file (mitigation:M05, mitigates:meter.Contact).");
+        try {
+            ETOReferences.resolve(List.of(meter, borrowed), Map.of(), Map.of());
+            throw new AssertionError("Cross-document risk link");
+        } catch (IllegalArgumentException expected) {
+            if (!expected.getMessage().startsWith("other.eto:1:")) throw expected;
+        }
+
+        String prefix = "C₁ A (risk:t.A).\n    G₁ B (risk:t.B).\n    W₁ C (";
+        for (String group : List.of("risk:t.A", "risk:t.C, risk:t.D", "risk:t.C, interacts:t.C",
+                "interacts:t.A", "risk:t.C, interacts:t.A, interacts:t.A", "mitigates:t.A",
+                "remains:t.B", "mitigates:t.C, mitigation:M05", "residual:t.R, remains:t.C",
+                "mitigation:M05, mitigates:t.A, mitigates:t.B", "residual:t.R, remains:t.A, remains:t.B",
+                "mitigation:M05, mitigates:t.A, residual:t.R", "mitigation:M05, residual:t.R, remains:t.A",
+                "mitigates:t.A, remains:t.B, residual:t.R, mitigation:M05",
+                "assessment:t.Check", "risk:t.C, mitigates:t.A, mitigation:M05, assessment:t.Check")) {
+            String outline = prefix + group + ").";
+            parse(outline); // Ownership errors are semantic, not syntax errors.
+            rejectProgression(outline);
+        }
+        rejectProgression("C₁ A (mitigates:t.B, mitigation:M05).\n    G₁ B (risk:t.B).");
+        for (String bad : List.of("fallacy:RA96", "fallacy:RA0096", "fallacy:F15.11", "bias:RA096",
+                "risk:RA096", "interacts:I01", "assessment:RA096", "remains:RA096", "mitigates:M05")) {
+            rejectSyntax("C₁ x (" + bad + ").");
+        }
+        for (String tag : List.of("fallacy", "risk", "mitigates", "remains", "interacts", "assessment")) {
+            String target = tag.equals("fallacy") ? "RA096" : "topic.Name";
+            parse("C₁ Compare my" + tag + ":key. A " + tag + ": more prose.");
+            rejectSyntax("C₁ x (" + tag.toUpperCase(java.util.Locale.ROOT) + ":" + target + ").");
+            rejectSyntax("C₁ x (" + tag + ": " + target + ").");
+            rejectSyntax("C₁ x (" + tag + " :" + target + ").");
+            rejectSyntax("C₁ x (" + tag + ":" + target + "). More.");
         }
     }
 

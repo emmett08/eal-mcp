@@ -205,6 +205,12 @@ number of questions or a fixed list of engineering stages.
 | `interaction:I12` | Identify a human–AI or AI–AI interaction. | `interactionReference` |
 | `mitigation:M01` | Identify a proposed control. | `mitigationReference` |
 | `residual:board.OtherFaults` | Identify a remaining limitation or vulnerability. | `residualReference` |
+| `fallacy:RA096` | Test whether the inference treats a disputed premise as established. | `fallacyReference` |
+| `risk:circuit.Contact` | Name one possible error at this entry. | `riskDeclaration` |
+| `mitigates:circuit.Contact` | Identify the occurrence addressed by this control. | `mitigatesReference` |
+| `remains:circuit.Contact` | Identify the occurrence to which this limitation applies. | `remainsReference` |
+| `interacts:circuit.Contact` | Link the risk declared here to an earlier occurrence. | `interactsReference` |
+| `assessment:circuit.ContactCheck` | Locate the review of this entry. | `assessmentReference` |
 
 See the [worked board outline](../examples/eto/board.eto). In the example a
 test suite can miss a short circuit if both the engineer and the assistant
@@ -212,7 +218,8 @@ consider only single faults. The annotations identify a possible mechanism.
 Checking the mechanism, testing the proposed control and assessing the
 remaining exposure require separate evidence.
 
-Use `topic.name` throughout. Four kinds also accept catalogue codes directly.
+Use `topic.name` except for `fallacy:`, which requires a catalogue code.
+Four other kinds also accept codes directly.
 Each `d` below denotes exactly one decimal digit. The lexer preserves leading
 zeroes and the parser checks the code family.
 
@@ -222,6 +229,7 @@ zeroes and the parser checks the code family.
 | `failure:` | `Fdd.dd` or `Xdd` | `failure:F27.08`, `failure:X04` |
 | `interaction:` | `Idd` | `interaction:I12` |
 | `mitigation:` | `Mdd` | `mitigation:M01` |
+| `fallacy:` | `RAddd` only | `fallacy:RA096` |
 
 `ETOReferences.resolve` checks one ordered collection of outlines.
 
@@ -235,6 +243,11 @@ zeroes and the parser checks the code family.
   register the topic explicitly, e.g. `Map.of("board", "10-board.eto")`.
   The target must precede the use in source and line order. The look-ahead
   rule for a claim's local definitions does not extend to these links.
+- Each `risk:` declares one occurrence in its outline. The resolver returns
+  links from `interacts:`, `mitigates:` and `remains:` to earlier declarations
+  in that outline. The [circuit example](ppl-risks.md) gives the pairing
+  rules and shows how the PPL checker resolves `fallacy:` and `assessment:`
+  against a review file.
 - Problem, stage, bias, failure, interaction, mitigation and residual keys
   remain available in the parse tree. The consuming application checks them
   against the chosen project and catalogue revision. The resolver produces

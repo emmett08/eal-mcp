@@ -55,6 +55,27 @@ class PracticeTests(unittest.TestCase):
                 self.spec["applications"].pop("probe", None)
                 self.steps.pop()
 
+    def test_catalogue_test_and_occurrence_are_distinct(self):
+        self.by["habit"]["anchors"].extend(["risk:board.Design", "fallacy:RA096"])
+        self.reject("CATEGORIES", "habit")
+        self.stages["habit"]["fallacy"] = {"excluded": "A reviewer checked the calculation."}
+        self.reject("EXCLUSION", "habit")
+        self.stages["habit"]["fallacy"] = dict(self.stages["habit"]["bias"],
+                                              why="The calculation assumes that every fault is single.")
+        self.assertEqual(check(self.steps, self.spec)["assessed"], 27)
+
+    def test_local_mechanisms_do_not_manufacture_a_bias(self):
+        for tags, category in [(["fallacy:RA096"], "fallacy"), (["risk:board.Gap"], "risk"),
+                               (["risk:board.Gap", "interacts:board.Selection"], "interaction")]:
+            steps = [{"role": "challenge", "id": "gap", "anchors": tags, "needs": []},
+                     dict(self.by["design"], challenge="gap", needs=["gap"])]
+            record = {k: {"excluded": "No such mechanism is stipulated here."}
+                      for k in ("bias", "failure", "interaction")}
+            record[category] = {"challenge": "gap", "mitigation": "design",
+                                "why": "The missing cases could change the choice."}
+            report = check(steps, {"applications": {}, "stages": {"gap": record}})
+            self.assertEqual(report["assessed"], 1)
+
     def test_no_silent_omission_or_extra_application(self):
         del self.spec["applications"]["verdict"]
         self.reject("APPLICATIONS")

@@ -7,6 +7,17 @@ CATEGORIES = ("bias", "failure", "interaction")
 APPLICATION = {"inputs", "proof", "result", "calculation", "decision", "check", "limit"}
 
 
+def mechanisms(step):
+    """A fallacy test is separate from hypotheses about an actor."""
+    kinds = {a.partition(":")[0] for a in step.get("anchors", [])}
+    selected = kinds & {*CATEGORIES, "fallacy"}
+    if "interacts" in kinds:
+        selected.add("interaction")
+    if not selected and "risk" in kinds:
+        selected.add("risk")  # Locally described, without a catalogue classification.
+    return selected
+
+
 def material(step):
     return step["role"] in STAGE_ROLES or any(a.startswith("stage:") for a in step.get("anchors", []))
 
@@ -71,15 +82,16 @@ def check(steps, spec, *, proof_imports=()):
     require(isinstance(stages, dict), "PPL_STAGES", "Expected a map of stage reviews")
     require(required <= stages.keys() <= by.keys(), "PPL_STAGES",
             f"Missing stages {sorted(required - stages.keys())[:8]}, unknown {sorted(stages.keys() - by.keys())[:8]}")
-    anchored = {key: {a.partition(":")[0] for a in s.get("anchors", [])} & set(CATEGORIES)
+    anchored = {key: mechanisms(s)
                 for key, s in by.items() if s["role"] == "challenge"}
     linked, excluded, controls = 0, 0, set()
     for key, record in stages.items():
         step = by[key]
-        require(same_keys(record, CATEGORIES), "PPL_CATEGORIES",
-                "Assess bias, failure and interaction separately", step)
+        categories = (*CATEGORIES, *sorted(anchored.get(key, set()).difference(CATEGORIES)))
+        require(same_keys(record, categories), "PPL_CATEGORIES",
+                f"Assess {', '.join(categories)} separately", step)
         hazards = set()
-        for category in CATEGORIES:
+        for category in categories:
             pair = _review(step, category, record[category], by, anchored)
             if pair is None:
                 excluded += 1
