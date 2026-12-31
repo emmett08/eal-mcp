@@ -46,6 +46,19 @@ def phrases(value):
     return isinstance(value, str) and bool(value.strip()) and value.strip() != "-"
 
 
+def resolved(value):
+    """Reject placeholders and explicit defeaters of a claimed binding.
+
+    This is a diagnostic for the binding field, not a natural-language
+    entailment or reliability test. Lifetimes and scope remain separate.
+    """
+    return (phrases(value) and any(c.isalnum() for c in value)
+            and not re.search(r"(?i)\b(?:unresolved|expired|withdrawn|unsupported|"
+                              r"tbd|todo|placeholder|stale|unbound|unknown|no evidence)\b", value)
+            and not re.fullmatch(r"(?i)(?:n/?a|none|null|missing|pending|open|unavailable|invalid)[.! ]*",
+                                 value.strip()))
+
+
 def identifiers(values):
     return (isinstance(values, list) and all(isinstance(v, str) and ID.fullmatch(v) for v in values)
             and len(values) == len(set(values)))
@@ -91,7 +104,8 @@ class Graph:
 
 def shape(contract, plan):
     c = contract
-    require(same_keys(c, HEADER) and c["format"] == "PPL-requirements/1"
+    require(isinstance(c, dict) and HEADER <= c.keys() <= HEADER | {"proof_exports", "proof_imports"}
+            and isinstance(c.get("proof_imports", {}), dict) and c["format"] == "PPL-requirements/1"
             and plan["version"] == "PPL/1" and c["plan"] == plan["plan"]
             and phrases(c["audience"]) and phrases(c["revision"]),
             "PPL_CONTRACT", "Wrong contract type, plan, revision or audience")
@@ -227,7 +241,9 @@ def semantics(c, graph):
             if r == "prove":
                 check(states.get(result) in needs, "PROOF", "A proof must use its own prior statement")
         if r == "apply":
-            check(proofs.get(s["result"]) in needs, "PROOF", "Require the proof of the applied result")
+            prior = s["result"] in c.get("proof_imports", {})
+            check((s["result"] if prior else proofs.get(s["result"])) in needs,
+                  "PROOF", "Require the proof of the applied result")
             bases = s["premises"]
             required = c["obligations"][k]["premises"]
             check(identifiers(required) and required and same_keys(bases, required)
@@ -246,8 +262,14 @@ def semantics(c, graph):
                 check(kind(n) in {"assume", "evidence", "derive", "prove", "import"}
                       and mode in {"stipulated", "simulation", "measured", "cited", "derived", "open"}
                       and sep and phrases(why), "BASIS", f"Give a typed basis and reason for {n}")
-                if mode in {"stipulated", "simulation", "open"}:
-                    check(s["status"] == "conditional", "CONDITIONAL", f"{mode} cannot establish physical use")
+                if s["status"] == "supported":
+                    check(mode not in {"stipulated", "simulation", "open"}, "CONDITIONAL",
+                          f"{mode} cannot establish physical use")
+                    check(resolved(why)
+                          and ((mode in {"measured", "cited"} and kind(n) == "evidence")
+                               or (mode == "derived" and kind(n) in {"derive", "prove"})),
+                          "BASIS", f"Identify current evidence or a derivation for {n}")
+
         if r == "question":
             questions.add(k)
         if r == "answer":
@@ -309,4 +331,9 @@ def semantics(c, graph):
                 and all(map(phrases, event["rubric"].values())), "PPL_RUBRIC", "Unmatched worked case or rubric", event)
         assigned.add(event["id"])
     require(assigned == transfers, "PPL_OUTCOME", "Unassigned transfer task")
-    return {"proofs": proofs, "statements": states, "questions": qmap, "terms": sorted(terms-imported)}
+    symbols = {"proofs": proofs, "statements": states, "questions": qmap, "terms": sorted(terms-imported)}
+    if "proof_imports" in c or "proof_exports" in c:
+        import proof_links
+        proof_links.local(c, graph, proofs, states)
+        symbols["proof_imports"] = list(c.get("proof_imports", {}))
+    return symbols

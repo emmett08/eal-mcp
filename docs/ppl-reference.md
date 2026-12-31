@@ -136,12 +136,16 @@ assumption or evidence step and every local assumption or evidence step
 inherited through dependencies. Write each value as `"mode: reason"`.
 Modes `stipulated`, `simulation` and `open` force `status "conditional"`.
 Modes `measured`, `cited` and `derived` also permit `"supported"` if no
-dependency carries a conditional application. A `revise` step records a
-change and breaks this inheritance.
+dependency carries a conditional application. Measurement and citation
+require evidence events for a supported application. A derived basis
+requires a derivation or proof. Changing the label on a stipulation
+does not establish the premise. A supported imported application also
+requires a [use review](ppl-proof-links.md#reviewed-instantiations).
+A `revise` step records a change and breaks this inheritance.
 
 ## Requirements contract
 
-Use a UTF-8 JSON object with exactly these members. The JSON reader
+Use a UTF-8 JSON object with the members in this table. The JSON reader
 rejects duplicate keys and non-finite constants.
 
 | Member | Value |
@@ -152,6 +156,7 @@ rejects duplicate keys and non-finite constants.
 | `units` | Ordered array of distinct unit names matching the plan |
 | `before_theory` | A prefix of `units`, possibly empty, in which `state` and `prove` are forbidden |
 | `imports` | Object mapping each entry name to a description of its origin or assumed knowledge |
+| `proof_exports`, `proof_imports` | Optional [theorem interfaces and instantiations](ppl-proof-links.md) for checked cross-chapter use |
 | `documents` | Object mapping document identifiers to file records |
 | `obligations` | Object with one entry for each step ID and no others |
 | `questions` | Non-empty object mapping each question ID to a distinct required `answer`, `limit` or `exercise` that needs it |
@@ -236,7 +241,7 @@ Every cited record must exist and every registered record must be cited.
 | `eto:rules.W1` | Outline label `W₁`. Subscript digits become ASCII digits. A supporting site inherits its enclosing claim as owner. |
 | `ejl:rules.Choice` | Unique proposition `Choice` in the [EJL document](../examples/ppl/rules.ejl). Each step cites exactly the EJL links on its selected ETO sites. Across documents the proposition and owning claim pairs must match EJL `applies_to` pairs, excluding `eal:` targets. |
 | `brief:board.Setup` | Key in a [JSON object](../examples/ppl/board.brief.json) of non-empty teaching descriptions. |
-| `math:board.CellChoice` | Globally unique result key in a [mathematical inventory](../examples/ppl/board.math.json). The statement, proof and every application cite this record. |
+| `math:board.CellChoice` | Globally unique result key in a [mathematical inventory](../examples/ppl/board.math.json). The statement, proof and local applications cite this record. A typed import identifies the provider’s record through its alias. |
 
 Each mathematical record contains `statement` and `proof` strings and a
 `requires` array of distinct result keys or imports. The statement or proof
@@ -276,3 +281,5 @@ read each definition for undeclared terms, verify the mathematics and
 assess the justification of each premise. A transfer rubric specifies how
 to score a future attempt. Claims about learning require reader performance
 data. See the [research note](ppl-research.md) for assessment design.
+
+See [Motivation and cumulative development](ppl-development.md) for the optional manuscript development contract, route checks and disclosure controls.

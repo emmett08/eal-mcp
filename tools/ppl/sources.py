@@ -123,7 +123,7 @@ def resolve(graph, symbols, indexed, *, complete=True):
         expected = {a for ref in assigned & sites.keys() for a in sites[ref] if a.startswith("ejl:")}
         require(expected == {ref for ref in assigned if ref.startswith("ejl:")},
                 "PPL_EJL", "Attach exactly the EJL references of the selected ETO sites", s)
-        if s["role"] == "apply":
+        if s["role"] == "apply" and s["result"] not in symbols.get("proof_imports", ()):
             require(results[s["result"]][0] in assigned, "PPL_MATH",
                     "Attach the mathematical source for this application", s)
         for a in s.get("anchors", []):

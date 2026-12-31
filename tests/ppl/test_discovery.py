@@ -113,9 +113,22 @@ class DiscoveryTests(unittest.TestCase):
             docs = {"math:x": write("x.json", json.dumps({"X": result}))}
             spec = {"format": "PPL-discovery/1", "documents": docs}
             self.assertEqual(discovery.discover(root, spec, None)["unscanned"], ["lesson.tex"])
+            shared = dict(spec, shared_tex={"lesson.tex": "first"})
+            scans = {"first": {"lesson.tex": file["sha256"]}}
+            earlier = discovery.discover(root, shared, None, prior_scans=scans)
+            self.assertEqual(earlier["unscanned"], [])
+            self.assertEqual(earlier["math"], {"X": "math:x.X"})
+            for invalid in (None, {"second": scans["first"]}, {"first": {"lesson.tex": "0"*64}},
+                            {"first": {"other.tex": file["sha256"]}}):
+                with self.subTest(prior=invalid), self.assertRaisesRegex(Problem, "full scan"):
+                    discovery.discover(root, shared, None, prior_scans=invalid)
             spec["tex"] = {"x": {"file": file, "bindings": {}}}
             self.assertEqual(discovery.discover(root, spec, None)["unscanned"], [])
+            with self.assertRaisesRegex(Problem, "full scan"):
+                discovery.discover(root, dict(shared, tex=spec["tex"]), None, prior_scans=scans)
             write("lesson.tex", "replacement")
+            with self.assertRaisesRegex(Problem, "changed"):
+                discovery.discover(root, shared, None, prior_scans=scans)
             with self.assertRaisesRegex(Problem, "changed"):
                 discovery.discover(root, spec, None)
 

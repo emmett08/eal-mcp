@@ -11,13 +11,14 @@ def material(step):
     return step["role"] in STAGE_ROLES or any(a.startswith("stage:") for a in step.get("anchors", []))
 
 
-def _application(step, record, by):
+def _application(step, record, by, proof_imports=()):
     require(same_keys(record, APPLICATION), "PPL_APPLICATION",
             "Supply premise mappings, proof, result, calculation, decision, check and limit", step)
     proof = record["proof"]
-    require(isinstance(proof, str) and proof in by and proof in step["needs"]
-            and by[proof]["role"] == "prove"
-            and by[proof]["result"] == record["result"] == step["result"],
+    require(isinstance(proof, str) and proof in step["needs"]
+            and record["result"] == step["result"]
+            and ((proof in by and by[proof]["role"] == "prove" and by[proof]["result"] == step["result"])
+                 or (proof in proof_imports and proof == step["result"])),
             "PPL_APPLICATION_PROOF", "Name the actual proof used by the application", step)
     mappings = record["inputs"]
     require(same_keys(mappings, step["premises"]) and mappings
@@ -49,7 +50,7 @@ def _review(step, category, assessment, by, anchored):
     return hazard, control
 
 
-def check(steps, spec):
+def check(steps, spec, *, proof_imports=()):
     """Check a single verified chapter against its separate practice review.
 
     The plan supplies provenance, typed premise bases and the actual challenge
@@ -65,7 +66,7 @@ def check(steps, spec):
     require(same_keys(spec["applications"], applications), "PPL_APPLICATIONS",
             f"Unmatched applications {sorted(applications ^ spec['applications'].keys())[:8]}")
     for key, record in spec["applications"].items():
-        _application(by[key], record, by)
+        _application(by[key], record, by, proof_imports)
     stages = spec["stages"]
     require(isinstance(stages, dict), "PPL_STAGES", "Expected a map of stage reviews")
     require(required <= stages.keys() <= by.keys(), "PPL_STAGES",

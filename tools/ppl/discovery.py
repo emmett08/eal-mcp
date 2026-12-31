@@ -72,9 +72,9 @@ def read_pinned(root, spec):
     return raw
 
 
-def discover(root, spec, frontend):
+def discover(root, spec, frontend, *, prior_scans=None):
     """Expose candidates even when no teaching step or crosswalk exists yet."""
-    fields = {"definitions", "assumptions", "results", "tex", "expect"}
+    fields = {"definitions", "assumptions", "results", "tex", "shared_tex", "expect"}
     require(isinstance(spec, dict) and {"format", "documents"} <= spec.keys()
             and spec.keys() <= fields | {"format", "documents"}
             and spec["format"] == "PPL-discovery/1"
@@ -113,16 +113,23 @@ def discover(root, spec, frontend):
             blocks[name + "." + key] = dict(block, path=file)
         bindings.update({name + "." + k: v for k, v in data["bindings"].items()})
     # A cited TeX file may contain further results outside the registered marker.
-    companions = set()
+    companions = {}
     for name, data in documents.items():
         if name.startswith("math:"):
             for result in load_json(read_pinned(root, data).decode("utf-8")).values():
                 if "companion" in result:
                     path = result["companion"]["file"]["path"]
                     if path.lower().endswith(".tex"):
-                        companions.add(path)
+                        companions[path] = result["companion"]["file"]["sha256"]
+    # A later lesson can use a different passage in an already checked
+    # companion. Its own mathematical sources still pin the file and marker.
+    shared = spec.get("shared_tex", {})
+    for path, owner in shared.items():
+        require(path in companions and path not in files and phrases(owner)
+                and (prior_scans or {}).get(owner, {}).get(path) == companions[path],
+                "PPL_TEX", f"{path} needs a full scan of this revision in an earlier chapter")
     return dict(found, blocks=blocks, bindings=bindings, candidates=candidates, anchors=anchors,
-                unscanned=sorted(companions - files))
+                unscanned=sorted(companions.keys() - files - shared.keys()))
 
 
 def _match(expected, actual, what):
