@@ -54,13 +54,15 @@ TEXT_FIELD
     ;
 MAP_FIELD : 'premises' | 'rubric' ;
 
-// Match the eleven ETO machine references, including catalogue code families.
+// Match the ETO machine references, including catalogue code families.
 // Target ownership, direction, catalogue membership and scope are separate checks.
 fragment PROJECT : [a-z] [a-z0-9-]* '.' [A-Za-z_] [A-Za-z0-9_]* ;
 fragment PAIR : [0-9] [0-9] ;
 ANCHOR
     : ('problem:' | 'question:' | 'stage:' | 'answers:' | 'builds:' | 'raises:'
-      | 'bias:' | 'failure:' | 'interaction:' | 'mitigation:' | 'residual:') PROJECT
+      | 'bias:' | 'failure:' | 'interaction:' | 'mitigation:' | 'residual:'
+      | 'risk:' | 'mitigates:' | 'remains:' | 'interacts:' | 'assessment:') PROJECT
+    | 'fallacy:RA' PAIR [0-9]
     | 'bias:H' PAIR '.' PAIR
     | 'failure:' ('F' PAIR '.' PAIR | 'X' PAIR)
     | 'interaction:I' PAIR

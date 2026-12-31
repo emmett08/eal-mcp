@@ -71,11 +71,20 @@ INTERACTION : 'interaction:' -> mode(PROJECT) ;
 MITIGATION  : 'mitigation:'  -> mode(PROJECT) ;
 RESIDUAL    : 'residual:'    -> mode(PROJECT) ;
 
+// Distinguish a catalogue test from a named occurrence and its edges.
+FALLACY     : 'fallacy:'     -> mode(PROJECT) ;
+RISK        : 'risk:'        -> mode(PROJECT) ;
+MITIGATES   : 'mitigates:'   -> mode(PROJECT) ;
+REMAINS     : 'remains:'     -> mode(PROJECT) ;
+INTERACTS   : 'interacts:'   -> mode(PROJECT) ;
+ASSESSMENT  : 'assessment:'  -> mode(PROJECT) ;
+
 // Outside a group, "two uses: one ..." and "an alloy: brass" are prose.
 // Inside a group, spaces around a reserved colon must not hide a bad reference.
 fragment PROGRESSION options { caseInsensitive=true; }
     : 'problem' | 'question' | 'stage' | 'answers' | 'builds' | 'raises'
     | 'bias' | 'failure' | 'interaction' | 'mitigation' | 'residual'
+    | 'fallacy' | 'risk' | 'mitigates' | 'remains' | 'interacts' | 'assessment'
     ;
 fragment BINDING
     : PROGRESSION | [dD][eE][fF] | [uU][sS][eE][sS]
@@ -102,6 +111,7 @@ mode PROJECT;
 // A catalogue code is a single target. Its kind is checked by the parser.
 // Keep the dot and leading zeroes of the published identifier intact.
 fragment PAIR : [0-9] [0-9] ;
+FALLACY_ID     : 'RA' PAIR [0-9] -> mode(SYMBOL) ;
 HUMAN_ID       : 'H' PAIR '.' PAIR -> mode(SYMBOL) ;
 FAILURE_ID     : ('F' PAIR '.' PAIR | 'X' PAIR) -> mode(SYMBOL) ;
 INTERACTION_ID : 'I' PAIR -> mode(SYMBOL) ;

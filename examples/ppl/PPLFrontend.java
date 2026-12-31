@@ -23,6 +23,7 @@ public final class PPLFrontend {
         final Map<String, List<String>> owners = new LinkedHashMap<>();
         private final Set<String> questions = new LinkedHashSet<>();
         private final List<String> ancestors = new ArrayList<>();
+        private final ETOReferences.RiskScope risks = new ETOReferences.RiskScope();
 
         void add(Token token, ETOParser.BodyContext body) {
             int depth = token.getCharPositionInLine() / 4;
@@ -41,6 +42,8 @@ public final class PPLFrontend {
             }
             var refs = new LinkedHashSet<String>();
             if (body.annotation() != null) {
+                var here = new ETOReferences.Location(new ETOReferences.Site(INPUT, id), token.getLine());
+                risks.check(here, body.annotation());
                 for (var ref : body.annotation().reference()) {
                     if (!refs.add(ref.getText())) throw PPLReader.error(ref.start, "duplicate ETO reference");
                     if (ref instanceof ETOParser.QuestionReferenceContext && !questions.add(ref.getText())) {

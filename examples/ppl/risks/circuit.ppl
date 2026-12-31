@@ -1,0 +1,70 @@
+PPL/1 plan Circuit contract "94f125a11be535eb248f071ea3752c3453e7eb1c1d990350bbd3a22fb623c1e8" {
+  unit current {
+    problem choose "Two series resistors have fixed resistances of either (5,7) or (8,4) Ω in installation order. Choose 0.5 A or 1 A. Each resistor must dissipate at most 7 W. Use power i²r for current i and resistance r."
+      needs []
+      sources ["eto:circuit.G1"];
+    question setting "An exact 5 Ω reading concerns the first resistor or a 5 Ω fixture. Which setting meets the limit in every compatible case?"
+      needs [choose]
+      sources ["eto:circuit.G2"];
+    demonstrate attempt "Try 1 A. If the leads touched the first resistor, the pair is (5,7) and the powers are 5 W and 7 W."
+      needs [choose]
+      sources ["eto:circuit.G2", "eto:circuit.R1", "eto:circuit.W1"];
+    challenge contact "Can the reading establish where the leads touched?"
+      needs [attempt]
+      sources ["eto:circuit.A1"]
+      anchors [risk:circuit.Contact, failure:F16.16, fallacy:RA096, assessment:circuit.ContactCheck]
+      mechanism "An assistant may omit the condition on contact and recommend 1 A unconditionally."
+      rival "The assistant may have a separate record of the connections."
+      discriminator "Compare the recommendation with and without a record establishing contact on the first resistor. Ask which cases remain each time."
+      actors "Assistant and engineer"
+      status "hypothesis";
+    mitigate checkContact "Ask what the fixture would read."
+      needs [contact, attempt]
+      sources ["eto:circuit.UM1"]
+      anchors [mitigation:M15, mitigates:circuit.Contact, residual:circuit.Subject, remains:circuit.Contact, assessment:circuit.ConnectionReview]
+      challenge contact
+      control "Check the original record for the lead positions before excluding either pair."
+      justification "The fixture reads 5 Ω with either pair installed."
+      cost "The engineer must retrieve the record."
+      residual "The record may omit the lead positions.";
+    challenge verification "Could a second assistant confirm the same incorrect choice?"
+      needs [checkContact]
+      sources ["eto:circuit.G3"]
+      anchors [risk:circuit.Verification, failure:F23.12, interacts:circuit.Contact]
+      mechanism "Checking just the supplied list can reproduce the first assistant’s omission of the fixture."
+      rival "A second assistant could omit the fixture independently."
+      discriminator "Vary whether the supplied list includes the fixture and whether the reviewer sees it before deriving the cases. Compare omissions across all four conditions."
+      actors "First assistant and reviewing assistant"
+      status "hypothesis";
+    mitigate reconstruct "Give the reviewer the original problem first."
+      needs [verification, checkContact]
+      sources ["eto:circuit.W2"]
+      anchors [mitigation:M08, mitigates:circuit.Verification, residual:circuit.Specification, remains:circuit.Verification]
+      challenge verification
+      control "List the possible pairs for each subject and compare the lists after both assistants finish."
+      justification "A reviewer starting from the two possible subjects can find the missing fixture cases."
+      cost "A second enumeration takes time."
+      residual "Both assistants may rely on an incomplete specification.";
+    derive cases "Contact on the first resistor permits (5,7). Contact on the fixture permits both pairs. In the fixture case with (8,4), 1 A gives 8 W in the first resistor. At 0.5 A each power is at most 2 W in all three cases."
+      needs [choose, attempt, checkContact, reconstruct]
+      sources ["eto:circuit.G4"];
+    answer select "Choose 0.5 A."
+      needs [setting, cases]
+      sources ["eto:circuit.C1"]
+      question setting
+      finding cases;
+    transfer load "Check a different measurement."
+      needs [cases, select]
+      sources ["eto:circuit.C1"]
+      worked cases
+      task "Can a lift rated for 10 kg carry the parcel? What changes if the label identifies the parcel?"
+      context "The parcel weighs 8 or 12 kg. An exact 8 kg label belongs either to that parcel or to a separate 8 kg reference mass."
+      solution "The reference label leaves 12 kg possible. A label known to belong to the parcel establishes 8 kg and permits lifting."
+      fatal "Authorising the lift while 12 kg remains possible."
+      status "designed"
+      rubric {bound: "Compare both possible weights with 10 kg.", subject: "Explain why identifying the labelled item matters."};
+    conclude finish "Establish which object supplied the reading before using it to exclude a case."
+      needs [select, load]
+      sources ["eto:circuit.C1"];
+  }
+}

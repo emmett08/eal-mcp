@@ -68,6 +68,13 @@ for a failure arising when people or models influence one another.
 Every category requires a linked assessment or a reason for exclusion.
 For example, a stipulated rule may require no model to draft it.
 
+On a `challenge` with `fallacy:`, add a `fallacy` assessment for the
+inference test. An `interacts:` link requires the `interaction` assessment.
+If a `risk:` has none of these classifications and carries no bias, failure
+or interaction code, add a `risk` assessment for that local description.
+Link each applicable category to the challenge and its control. See the
+[occurrence and assessment rules](ppl-risks.md).
+
 ```json
 {
   "duty": {

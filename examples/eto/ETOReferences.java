@@ -64,6 +64,81 @@ public final class ETOReferences {
 
     private ETOReferences() {}
 
+    /** Occurrences are local to one ETO, even when several outlines share a catalogue.
+     *  Both the standalone resolver and PPL's isolated outline index use this check. */
+    static final class RiskScope {
+        private final Map<String, Location> declared = new HashMap<>();
+
+        // A qualified occurrence has the same key under each of the four tags.
+        private static String key(ETOParser.ReferenceContext ref) {
+            return ref.getText().substring(ref.start.getText().length());
+        }
+
+        Map<ETOParser.ReferenceContext, Location> check(Location from, ETOParser.AnnotationContext group) {
+            var links = new HashMap<ETOParser.ReferenceContext, Location>();
+            String file = from.site().file();
+            ETOParser.ReferenceContext risk = null, control = null, remainder = null;
+            Token interaction = null, assessment = null;
+            boolean fallacy = false, mitigation = false, residual = false;
+            for (var ref : group.reference()) {
+                if (ref instanceof ETOParser.RiskDeclarationContext) {
+                    if (risk != null) throw error(file, ref.start, "only one risk occurrence per entry");
+                    risk = ref;
+                } else if (ref instanceof ETOParser.FallacyReferenceContext) {
+                    fallacy = true;
+                } else if (ref instanceof ETOParser.MitigationReferenceContext) {
+                    mitigation = true;
+                } else if (ref instanceof ETOParser.ResidualReferenceContext) {
+                    residual = true;
+                } else if (ref instanceof ETOParser.AssessmentReferenceContext) {
+                    assessment = ref.start;
+                } else {
+                    if (ref instanceof ETOParser.MitigatesReferenceContext) {
+                        if (control != null) throw error(file, ref.start, "only one mitigates target per entry");
+                        control = ref;
+                    } else if (ref instanceof ETOParser.RemainsReferenceContext) {
+                        if (remainder != null) throw error(file, ref.start, "only one remains target per entry");
+                        remainder = ref;
+                    } else if (ref instanceof ETOParser.InteractsReferenceContext) {
+                        interaction = ref.start;
+                    } else {
+                        continue;
+                    }
+                    var target = declared.get(key(ref));
+                    if (target == null) throw error(file, ref.start, "unknown or premature risk " + key(ref));
+                    links.put(ref, target);
+                }
+            }
+            if (control != null && !mitigation) throw error(file, control.start, "mitigates requires mitigation");
+            if (remainder != null && !residual) throw error(file, remainder.start, "remains requires residual");
+            if (control != null && residual && remainder == null) {
+                throw error(file, control.start, "a residual on a named control requires remains");
+            }
+            if (remainder != null && mitigation && control == null) {
+                throw error(file, remainder.start, "a mitigation on a named residual requires mitigates");
+            }
+            if (control != null && remainder != null && !key(control).equals(key(remainder))) {
+                throw error(file, remainder.start, "mitigates and remains must name the same risk");
+            }
+            if (interaction != null && risk == null) {
+                throw error(file, interaction, "interacts requires a risk on this entry");
+            }
+            if (assessment != null) {
+                if (control == null && remainder == null && risk == null && !fallacy) {
+                    throw error(file, assessment, "assessment requires a risk, fallacy, mitigates or remains");
+                }
+                if (risk != null && (control != null || remainder != null)) {
+                    throw error(file, assessment, "assessment has two possible risk owners");
+                }
+            }
+            // Delayed registration excludes self-links in either annotation order.
+            if (risk != null && declared.putIfAbsent(key(risk), from) != null) {
+                throw error(file, risk.start, "duplicate risk " + key(risk));
+            }
+            return links;
+        }
+    }
+
     /** Sources are in reading order. Supply older definition names and known citation titles explicitly. */
     public static List<Link> resolve(List<Source> sources, Map<Site, String> registered,
                                      Map<String, String> titles) {
@@ -110,9 +185,10 @@ public final class ETOReferences {
                 }
             }
             for (var ancestor : ancestors) index.subtreeEnd.put(ancestor, Integer.MAX_VALUE);
-            index.visit(source.file(), tree.root().start, tree.root().body(), registered, titles);
+            var risks = new RiskScope();
+            index.visit(source.file(), tree.root().start, tree.root().body(), registered, titles, risks);
             for (var entry : tree.entry()) {
-                index.visit(source.file(), entry.start, entry.body(), registered, titles);
+                index.visit(source.file(), entry.start, entry.body(), registered, titles, risks);
             }
         }
         for (var site : registered.keySet()) {
@@ -156,7 +232,7 @@ public final class ETOReferences {
     }
 
     private void visit(String file, Token label, ETOParser.BodyContext body,
-                       Map<Site, String> registered, Map<String, String> titles) {
+                       Map<Site, String> registered, Map<String, String> titles, RiskScope risks) {
         var site = new Site(file, label.getText());
         var from = labels.get(site);
         mentions(from, body.proposition().atom(), titles);
@@ -164,6 +240,7 @@ public final class ETOReferences {
         String owner = registered.get(site);
         boolean definition = label.getType() == ETOLexer.DEFINITION;
         if (body.annotation() != null) {
+            var riskLinks = risks.check(from, body.annotation());
             var seen = new HashSet<String>();
             boolean hasEalName = false;
             for (var ref : body.annotation().reference()) {
@@ -194,6 +271,8 @@ public final class ETOReferences {
                     String target = outline(b.TOPIC().getText(), titles);
                     var to = labels.get(new Site(target, b.NAME().getText()));
                     link(from, ref.start, ref.getText(), earlier.contains(to) ? to : null);
+                } else if (riskLinks.containsKey(ref)) {
+                    link(from, ref.start, ref.getText(), riskLinks.get(ref));
                 } else if (definition && ref instanceof ETOParser.EalReferenceContext) {
                     if (hasEalName) throw error(file, ref.start, "ambiguous EAL term");
                     hasEalName = true;

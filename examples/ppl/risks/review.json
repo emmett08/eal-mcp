@@ -1,0 +1,20 @@
+{
+  "format": "PPL-risk-review/1",
+  "fallacies": {
+    "RA096": "Does the recommendation rely on a disputed premise as if the evidence established it?"
+  },
+  "assessments": {
+    "ContactCheck": {
+      "site": "A1",
+      "risk": "circuit.Contact",
+      "status": "hypothesis",
+      "basis": "The fixture produces the same reading. The calculation is valid if contact with the first resistor is established. Whether an assistant omits that condition requires observation."
+    },
+    "ConnectionReview": {
+      "site": "UM1",
+      "risk": "circuit.Contact",
+      "status": "proposed",
+      "basis": "Checking the recorded lead positions can distinguish the fixture from the resistor. The effect on review errors has yet to be measured."
+    }
+  }
+}

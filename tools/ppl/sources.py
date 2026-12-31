@@ -4,13 +4,17 @@ from hashlib import sha256
 from pathlib import Path
 import re
 
+import reviews
+import risk_links
 from core import SHA, load_json, phrases, require, same_keys
 
+# Existing PPL/1 consumers use KINDS as their required chapter inventory.
+# New links are optional. When present, every occurrence must be mapped.
 KINDS = {"problem", "question", "stage", "answers", "builds", "raises",
          "bias", "failure", "interaction", "mitigation", "residual"}
+ANCHOR_KINDS = KINDS | risk_links.OWNERS.keys()
 OWNERS = {"question": {"question"}, "problem": {"problem"}, "answers": {"answer"},
-          "mitigation": {"mitigate"}, "residual": {"mitigate", "limit"},
-          **dict.fromkeys(("bias", "failure", "interaction"), {"challenge"})}
+          **risk_links.OWNERS}
 
 
 def read(path):
@@ -26,7 +30,7 @@ def documents(root, declarations, frontend):
     require(isinstance(declarations, dict) and 0 < len(declarations) <= 64,
             "PPL_DOCUMENT", "Supply between one and 64 documents")
     index, claims, results = {}, {}, {}
-    cache = {}
+    cache, review_files = {}, {}
     total = 0
 
     def checked(spec, name):
@@ -48,10 +52,13 @@ def documents(root, declarations, frontend):
         return raw
 
     for name, spec in declarations.items():
-        require(re.fullmatch(r"(eto|ejl|math|brief):[a-z][a-z0-9-]*", name),
+        require(re.fullmatch(r"(eto|ejl|math|brief|review):[a-z][a-z0-9-]*", name),
                 "PPL_DOCUMENT", f"Invalid document identifier {name}")
         raw = checked(spec, name)
         kind, topic = name.split(":")
+        if kind == "review":
+            review_files[topic] = load_json(raw.decode("utf-8"))
+            continue
         if kind in {"eto", "ejl"}:
             records = frontend(kind, raw)
             if kind == "eto":
@@ -82,6 +89,7 @@ def documents(root, declarations, frontend):
             elif kind == "brief":
                 require(phrases(item), "PPL_DOCUMENT", f"Empty teaching brief {ref}")
             index[ref] = item
+    reviews.check(index, review_files, checked)
     return index, claims, results
 
 
@@ -129,7 +137,7 @@ def resolve(graph, symbols, indexed, *, complete=True):
         for a in s.get("anchors", []):
             kind, target = a.split(":")
             origins = sorted(ref for ref in assigned & sites.keys() if a in sites[ref])
-            require(kind in KINDS and origins, "PPL_ANCHOR", f"No matching ETO occurrence for {a}", s)
+            require(kind in ANCHOR_KINDS and origins, "PPL_ANCHOR", f"No matching ETO occurrence for {a}", s)
             require(kind not in OWNERS or s["role"] in OWNERS[kind],
                     "PPL_ANCHOR", f"{a} cannot bind to {s['role']}", s)
             if kind in {"answers", "builds"}:
@@ -154,8 +162,9 @@ def resolve(graph, symbols, indexed, *, complete=True):
             covered.update((ref, a) for ref in origins)
         for ref in s["sources"]:
             back[ref].append(s["id"])
+    risk_links.check(graph.steps, sites)
     require(not complete or set(index) == set(back), "PPL_COVERAGE", f"Unmapped sources {sorted(set(index)-set(back))[:6]}")
-    missing = {(ref, a) for ref, refs in sites.items() for a in refs if a.partition(":")[0] in KINDS} - covered
+    missing = {(ref, a) for ref, refs in sites.items() for a in refs if a.partition(":")[0] in ANCHOR_KINDS} - covered
     require(not complete or not missing, "PPL_ANCHOR", f"Unmapped ETO occurrences {sorted(missing)[:4]}")
     require(raised <= questions.keys(), "PPL_ANCHOR", "Missing teaching destination for a raised question")
     return {"sources": dict(back), "anchors": sorted(covered), "anchor_uses": dict(anchor_uses),

@@ -93,7 +93,7 @@ def discover(root, spec, frontend, *, prior_scans=None):
                 candidates[ref] = ["define"]
             elif re.fullmatch(r"A[0-9]+", label):
                 candidates[ref] = ["assume", "evidence"]
-            refs = [a for a in record if a.partition(":")[0] in sources.KINDS]
+            refs = [a for a in record if a.partition(":")[0] in sources.ANCHOR_KINDS]
             if refs:
                 anchors[ref] = refs
     tex, blocks, bindings = spec.get("tex", {}), {}, {}

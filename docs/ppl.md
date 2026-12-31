@@ -27,7 +27,9 @@ compare theory-first, example-first and prerequisite-remediation routes.
 The [source scan](ppl-discovery.md) finds obligations independently of the
 proposed lesson. The [application and risk review](ppl-practice.md)
 checks how each calculation supports an engineering decision and how
-the chapter treats potential human and AI errors. The optional
+the chapter treats potential human and AI errors. The
+[circuit example](ppl-risks.md) traces two possible errors to their
+respective controls and explains how to register an assessment. The optional
 [inquiry record](ppl-inquiry.md) checks which findings reach later
 chapters and what preparation each capability needs on every route.
 
