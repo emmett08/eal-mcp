@@ -1,0 +1,6 @@
+C₁ The controller must issue a permitted command at every input.
+    D₁ The menu at an input is the set of commands permitted there (def:actions.Menu, math:actions.Menu@1).
+    A₁ The set of attainable inputs is finite (assumption:actions.Finite@1).
+    A₂ The controller can implement every table of commands on those inputs (assumption:actions.Tables@2, requires:actions.Finite@1).
+    C₂ A successful table exists exactly when every input has a nonempty menu (math:actions.Choice@3, uses:actions.Menu, applies:actions.Menu@1, requires:actions.Finite@1, requires:actions.Tables@2).
+        W₁ A successful table selects a member of every menu. Conversely, one selection per input gives a table that the controller can implement (uses:actions.Menu, applies:actions.Menu@1, requires:actions.Finite@1, requires:actions.Tables@2).

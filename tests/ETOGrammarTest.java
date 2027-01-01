@@ -25,6 +25,8 @@ public final class ETOGrammarTest {
         checkEjlAnchors();
         checkProgressionNavigation();
         checkRiskNavigation();
+        checkVersionedMathematics();
+        checkRevisionHistory();
         var board = Path.of("examples/eto/board.eto");
         var example = new ETOReferences.Source(board.toString(), Files.readString(board));
         if (!ETOReferences.resolve(List.of(example), Map.of(), Map.of()).stream()
@@ -414,6 +416,127 @@ public final class ETOGrammarTest {
             rejectSyntax("C₁ x (" + tag + " :" + target + ").");
             rejectSyntax("C₁ x (" + tag + ":" + target + "). More.");
         }
+    }
+
+    private static void checkVersionedMathematics() {
+        String prior = """
+                C₁ A constant command works if all menus contain it (math:actions.Constant@1).
+                    D₁ A menu is a set of acceptable commands (math:actions.Menu@4, def:actions.Menu).
+                    A₁ The input set is finite (assumption:actions.Finite@2).
+                    A₂ Every table on these inputs is implementable (requires:actions.Finite@2, assumption:actions.Table@3).
+                    C₂ The controller may choose from each nonempty menu independently (math:actions.Choice@5, requires:actions.Table@3, requires:actions.Finite@2).
+                    A₃ Commands arrive intact (assumption:actions.Intact@3).
+                """;
+        String use = """
+                C₁ Each message permits a command (bib:Tables) (applies:actions.Choice@5, requires:actions.Finite@2, requires:actions.Table@3, ejl:receiver.Commands).
+                    W₁ The same command occurs in every menu (uses:actions.Menu, applies:actions.Menu@4, applies:actions.Constant@1).
+                """;
+        var tree = parse(prior);
+        var refs = parse(use).root().body().annotation().reference();
+        if (!(tree.root().body().annotation().reference(0) instanceof ETOParser.MathDeclarationContext)
+                || !(tree.entry(1).body().annotation().reference(0) instanceof ETOParser.AssumptionDeclarationContext)
+                || !(refs.get(0) instanceof ETOParser.MathApplicationContext)
+                || !(refs.get(1) instanceof ETOParser.AssumptionDependencyContext)) {
+            throw new AssertionError("Lost mathematical reference kind");
+        }
+        var provider = new ETOReferences.Source("09-actions.eto", prior);
+        var receiver = new ETOReferences.Source("10-receiver.eto", use);
+        var links = ETOReferences.resolve(List.of(provider, receiver), Map.of(), Map.of());
+        if (!links.stream().map(ETOReferences.Link::reference).toList().equals(List.of(
+                "requires:actions.Finite@2", "requires:actions.Table@3", "requires:actions.Finite@2",
+                "applies:actions.Choice@5", "requires:actions.Finite@2", "requires:actions.Table@3",
+                "uses:actions.Menu", "applies:actions.Menu@4", "applies:actions.Constant@1"))
+                || !links.stream().map(l -> l.to().line()).toList().equals(List.of(3, 4, 3, 5, 3, 4, 2, 2, 1))
+                || links.stream().anyMatch(l -> !l.to().site().file().equals(provider.file()))
+                || !links.get(3).from().site().file().equals(receiver.file())
+                || links.get(3).column() != use.indexOf("applies:") + 1) {
+            throw new AssertionError("Incorrect mathematical links " + links);
+        }
+        String high = "meter-2._Limit@18446744073709551616";
+        var large = new ETOReferences.Source("meter.eto",
+                "C₁ Bound (math:" + high + ").\n    W₁ Used here (applies:" + high + ").");
+        if (ETOReferences.resolve(List.of(large), Map.of(), Map.of()).size() != 1) {
+            throw new AssertionError("Lost revision larger than a machine integer");
+        }
+        for (String tag : List.of("math", "assumption", "applies", "requires")) {
+            parse("C₁ Compare my" + tag + ":x and δ" + tag + ":y. A " + tag + ": more prose.");
+            parse("C₁ The calculation terminates (" + tag + ": finite inputs).");
+            rejectSyntax("C₁ x (" + tag.toUpperCase(java.util.Locale.ROOT) + ":t.X@1).");
+            rejectSyntax("C₁ x (" + tag + " :t.X@1).");
+            rejectSyntax("C₁ x (" + tag + " : t.X@1).");
+            rejectSyntax("C₁ x (" + tag + ":t.X@1). More.");
+            for (String bad : List.of("t.X", "T.X@1", " t.X@1", "t.X@", "t.X@0", "t.X@01",
+                    "t.X@+1", "t.X@-1", "t.X@1.2", "t.X@1@2", "t.X@latest", "t.X@ 1", "t.X @1")) {
+                rejectSyntax("C₁ x (" + tag + ":" + bad + ").");
+            }
+        }
+        rejectSyntax("C₁ x (uses:t.X@1).");
+        rejectSyntax("C₁ x (lean:T.X@1).");
+        for (String bad : List.of("C₁ x (assumption:t.X@1).", "C₁ x\n    A₁ y (math:t.X@1).",
+                "C₁ x\n    G₁ y (math:t.X@1).", "C₁ x\n    D₁ y (math:t.X@1).",
+                "C₁ x\n    D₁ y (def:t.Y, math:t.X@1).", "C₁ x (math:t.X@1, math:t.Y@1).",
+                "C₁ x\n    A₁ y (assumption:t.X@1, assumption:t.Y@1).",
+                "C₁ x (math:t.X@1, applies:t.X@1).", "C₁ x\n    A₁ y (requires:t.X@1, assumption:t.X@1).",
+                "C₁ x (applies:t.X@1).\n    C₂ y (math:t.X@1).",
+                "C₁ x (uses:t.X, applies:t.X@1).\n    D₁ y (def:t.X, math:t.X@1).",
+                "C₁ x (uses:t.X).\n    D₁ y (def:t.X, math:t.X@1).",
+                "C₁ x (requires:t.X@1).\n    A₁ y (assumption:t.X@1).",
+                "C₁ x (math:t.X@1).\n    A₁ y (assumption:t.X@2).")) {
+            rejectProgression(bad);
+        }
+        for (String bad : List.of("math:actions.Choice@5", "math:actions.Choice@6",
+                "applies:actions.Unknown@1", "requires:actions.Unknown@1",
+                "applies:actions.Constant@2", "requires:actions.Finite@1",
+                "applies:actions.Finite@2", "requires:actions.Constant@1", "applies:actions.Menu@4",
+                "uses:actions.Menu", "uses:actions.Menu, applies:actions.Constant@1",
+                "applies:actions.Constant@1, applies:actions.Constant@1",
+                "requires:actions.Finite@2, requires:actions.Finite@2", "requires:actions.Table@3",
+                "applies:actions.Choice@5, requires:actions.Table@3",
+                "applies:actions.Choice@5, requires:actions.Finite@2, requires:actions.Intact@3",
+                "applies:actions.Choice@5, requires:actions.Finite@2")) {
+            try {
+                ETOReferences.resolve(List.of(provider, new ETOReferences.Source(receiver.file(),
+                        "C₁ Invalid import (" + bad + ").")), Map.of(), Map.of());
+                throw new AssertionError("Accepted invalid mathematics " + bad);
+            } catch (IllegalArgumentException expected) {
+                if (!expected.getMessage().startsWith(receiver.file() + ":1:")) throw expected;
+            }
+        }
+    }
+
+    private static void checkRevisionHistory() throws IOException {
+        var directory = Path.of("examples/eto/mathematics");
+        var actions = Files.readString(directory.resolve("actions.eto"));
+        var receiver = Files.readString(directory.resolve("abstraction.eto"));
+        var first = new ETOReferences.Source("actions.eto", actions);
+        var second = new ETOReferences.Source("abstraction.eto", receiver);
+        var baseline = ETOReferences.resolveVersioned(List.of(first, second), Map.of(), Map.of(), Map.of());
+        var choice = baseline.bindings().get("actions.Choice");
+        if (!choice.revision().equals("3") || choice.kind() != ETOReferences.MathKind.RESULT
+                || !choice.assumptions().equals(List.of("requires:actions.Finite@1", "requires:actions.Tables@2"))
+                || !choice.owner().site().equals(new ETOReferences.Site("actions.eto", "C2"))) {
+            throw new AssertionError("Missing or incomplete declaration " + choice);
+        }
+        // Renumbering a label leaves the statement and its dependency pins unchanged.
+        var moved = new ETOReferences.Source("actions.eto", actions.replace("C₂", "C₄"));
+        ETOReferences.resolveVersioned(List.of(moved, second), Map.of(), Map.of(), baseline.bindings());
+        for (String edit : List.of(actions.replace("every table", "one table"),
+                actions.replace("Choice@3", "Choice@2"),
+                actions.replace("Tables@2", "Tables@3"),
+                actions.replace("math:actions.Choice@3", "math:actions.Choice@3, requires:actions.Extra@1")
+                       .replace("    C₂", "    A₃ Extra (assumption:actions.Extra@1).\n    C₂"))) {
+            try {
+                ETOReferences.resolveVersioned(List.of(new ETOReferences.Source("actions.eto", edit)),
+                        Map.of(), Map.of(), baseline.bindings());
+                throw new AssertionError("Accepted an unversioned change or rollback");
+            } catch (IllegalArgumentException expected) {
+                if (!expected.getMessage().contains("incompatible revision")) throw expected;
+            }
+        }
+        var updated = new ETOReferences.Source("actions.eto",
+                actions.replace("nonempty menu", "menu with a member").replace("Choice@3", "Choice@10"));
+        var consumer = new ETOReferences.Source("abstraction.eto", receiver.replace("Choice@3", "Choice@10"));
+        ETOReferences.resolveVersioned(List.of(updated, consumer), Map.of(), Map.of(), baseline.bindings());
     }
 
     private static void checkNavigation() {

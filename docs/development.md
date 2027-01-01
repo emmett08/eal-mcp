@@ -185,6 +185,14 @@ link supplies a premise or declares a definition. Continue to use `def:`
 and `uses:` for ETO definitions. Parsing preserves the references without
 running a tool or verifying the evidence.
 
+### Check versioned mathematics
+
+Declare a result or definition with `math:` and a premise with `assumption:`.
+Use `applies:` and `requires:` with the exact revision, for example
+`(applies:actions.Choice@3, requires:actions.Tables@2, requires:actions.Finite@1).`
+The [cross-chapter example](eto-mathematics.md) explains how to check
+inherited assumptions and compare a declaration with its previous revision.
+
 ### Trace engineering questions and risks
 
 Use the same final group for progression and risk references. Each prefix has
@@ -276,7 +284,7 @@ var links = ETOReferences.resolve(List.of(meter, review), Map.of(),
 ```
 
 - A `def:` tag declares one name on a D entry. A `uses:` tag normally
-  requires an earlier owner. A claim may also introduce a term defined in
+  requires an earlier owner. A claim may also introduce an unversioned term defined in
   its own indented subtree, including a nested supporting argument. The
   exception ends at the next entry at the same or a lower indentation
   level, or at the file boundary. It applies to explicit and registered

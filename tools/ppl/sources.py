@@ -93,6 +93,81 @@ def documents(root, declarations, frontend):
     return index, claims, results
 
 
+def math_sites(index, steps):
+    """Use first document citation in the plan, then line order within each outline."""
+    documents = {}
+    for step in steps:
+        for ref in step["sources"]:
+            if ref.startswith("eto:"):
+                documents.setdefault(ref.partition(".")[0], {})
+    for site, refs in index.items():
+        if site.startswith("eto:"):
+            document = site.partition(".")[0]
+            require(document in documents, "PPL_COVERAGE", f"Unmapped ETO document {document}")
+            documents[document][site] = refs
+    return {site: refs for doc in documents.values() for site, refs in doc.items()}
+
+
+def math_references(indices, *, chapter_only=False):
+    """Resolve typed ETO imports in reading order, independently of teaching anchors.
+
+    The frontend checks declaration roles and syntax. Only the manuscript can
+    close references whose providers lie outside the current chapter.
+    """
+    owners, external, unpinned_uses = {}, {}, {}
+    targets = {"applies": "math", "requires": "assumption"}
+    for index in indices:
+        for site, refs in index.items():
+            if not site.startswith("eto:"):
+                continue
+            declaration = None
+            group = set(refs)
+            required = {a for a in group if a.startswith("requires:")}
+            inherited = []
+            for anchor in refs:
+                kind, _, target = anchor.partition(":")
+                key = target.partition("@")[0]
+                if kind in {"math", "assumption"}:
+                    require(key not in owners, "PPL_MATH_OWNER", f"{site} repeats owner of {key}")
+                    declaration = key, kind, target
+                if kind == "uses":
+                    if key not in owners:
+                        unpinned_uses.setdefault(key, site)
+                    elif owners[key][2].partition(".")[2].startswith("D"):
+                        pin = "applies:" + owners[key][1]
+                        require(pin in group, "PPL_MATH_REFERENCE", f"{site} must also cite {pin}")
+                if kind not in targets:
+                    continue
+                expected = targets[kind]
+                if key not in owners:
+                    require(chapter_only, "PPL_MATH_REFERENCE", f"{site} needs an earlier {expected}:{target}")
+                    require(external.setdefault(key, (expected, target)) == (expected, target),
+                            "PPL_MATH_REFERENCE", f"{site} conflicts with another import of {key}")
+                    continue
+                role, versioned, owner, premises = owners[key]
+                require(role == expected, "PPL_MATH_REFERENCE",
+                        f"{site} needs {expected}:{target}, found {role} at {owner}")
+                require(target == versioned, "PPL_MATH_VERSION",
+                        f"{site} uses {target}, but {owner} declares {versioned}")
+                if owner.partition(".")[2].startswith("D"):
+                    require("uses:" + key in group, "PPL_MATH_REFERENCE",
+                            f"{site} must also cite uses:{key} for {owner}")
+                inherited.append((owner, premises))
+            # Check stale versions before diagnosing an omitted prerequisite.
+            # Every earlier declaration already includes its inherited premises.
+            for owner, premises in inherited:
+                missing = premises - required
+                require(not missing, "PPL_MATH_DEPENDENCY", f"{site} needs {sorted(missing)} from {owner}")
+            if declaration:
+                key, kind, target = declaration
+                if site.partition(".")[2].startswith("D"):
+                    require(key not in unpinned_uses, "PPL_MATH_REFERENCE",
+                            f"Premature use of {key} at {unpinned_uses.get(key)}")
+                require(key not in external, "PPL_MATH_REFERENCE", f"Use of {key} before declaration at {site}")
+                owners[key] = kind, target, site, required
+    return sorted(external)
+
+
 def resolve(graph, symbols, indexed, *, complete=True):
     index, claims, results = indexed
     back = defaultdict(list)

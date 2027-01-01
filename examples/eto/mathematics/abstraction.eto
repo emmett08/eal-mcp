@@ -1,0 +1,5 @@
+C₁ A receiver can choose a permitted command from each message if the commands work for every case producing that message and the receiver can implement the resulting table.
+    A₁ The receiver observes only the intact message before acting (assumption:abstraction.Channel@1).
+    G₁ The menu for a message is the intersection of the command sets of all cases producing it (uses:actions.Menu, applies:actions.Menu@1, requires:abstraction.Channel@1).
+    W₁ Taking the message as input, the receiver can implement a successful table exactly when every such intersection is nonempty (applies:actions.Choice@3, requires:actions.Tables@2, requires:actions.Finite@1, requires:abstraction.Channel@1).
+    UC₁ A fixed output can prevent implementation. Two messages can permit only hold and only release respectively. No constant command satisfies both.

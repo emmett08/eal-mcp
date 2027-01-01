@@ -54,6 +54,9 @@ def verify(source, contract, root, *, z3=False, rendered_root=None, details=Fals
         symbols = semantics(contract, graph)
         indexed = sources.documents(root, contract["documents"], frontend)
         trace = sources.resolve(graph, symbols, indexed)
+        sites = sources.math_sites(indexed[0], graph.steps)
+        if sources.math_references([sites], chapter_only=True):
+            report["math_providers"] = "requires manuscript check"
         report.update(sites=len(trace["sources"]), symbols=symbols)
         if contract.get("proof_imports"):
             report["proof_providers"] = "requires manuscript check"

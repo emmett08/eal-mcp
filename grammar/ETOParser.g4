@@ -25,6 +25,7 @@ proposition : atom ((SPACE | OTHER_SPACE)? atom)* ;
 atom : WORD | MENTION | ASCII_LABEL | FILE_NAME | ANCHOR_TAG | LPAREN | PUNCT
      | ALLOY | ABA | ASPIC | DELP | ADF | CP | MCMAS | MUTATION
      | DEF | USES | DJL | EJL | KNOWLEDGE | OTHER_CASE
+     | MATH | APPLIES | ASSUMPTION_TAG | REQUIRES
      | PROBLEM | QUESTION | STAGE | ANSWERS | BUILDS | RAISES
      | BIAS | FAILURE | INTERACTION | MITIGATION | RESIDUAL
      | FALLACY | RISK | MITIGATES | REMAINS | INTERACTS | ASSESSMENT ;
@@ -50,6 +51,10 @@ reference
     | DJL    TOPIC DOT NAME    # djlReference
     | EJL    TOPIC DOT NAME    # ejlReference
     | KNOWLEDGE TOPIC DOT NAME # knowledgeReference
+    | MATH           TOPIC DOT NAME REVISION # mathDeclaration
+    | APPLIES        TOPIC DOT NAME REVISION # mathApplication
+    | ASSUMPTION_TAG TOPIC DOT NAME REVISION # assumptionDeclaration
+    | REQUIRES       TOPIC DOT NAME REVISION # assumptionDependency
     | PROBLEM  TOPIC DOT NAME  # problemReference
     | QUESTION TOPIC DOT NAME  # questionReference
     | STAGE    TOPIC DOT NAME  # stageReference
