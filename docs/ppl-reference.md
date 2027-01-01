@@ -255,6 +255,10 @@ and `marker` (a non-empty literal occurring exactly once in the UTF-8 file).
 
 ### ETO anchors
 
+[Versioned mathematical references](eto-mathematics.md) belong to the ETO
+source index. The manuscript resolves these references across chapters.
+The PPL `anchors` list below contains the teaching and risk links.
+
 An unquoted anchor has a kind, a colon and a project reference matching
 `[a-z][a-z0-9-]*\.[A-Za-z_][A-Za-z0-9_]*`, except where the table permits
 or requires a catalogue code. Each `d` stands for one decimal digit.

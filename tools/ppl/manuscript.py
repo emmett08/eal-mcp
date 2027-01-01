@@ -95,6 +95,8 @@ def review(book, contract, root, frontend, final_checks, rendered_root, details)
         chapters[name] = chapter
         total += len(chapter["graph"].steps)
         require(total <= 8192, "PPL_BUDGET", "Manuscript exceeds 8192 events")
+    sources.math_references(sources.math_sites(chapters[name]["index"][0], chapters[name]["graph"].steps)
+                            for name in order)
     entry, links = progression.dependencies(book, contract, chapters)
     report = dict(manuscript=book["manuscript"], digest=fingerprint(book), contract=book["contract"],
                   chapters={k: v["summary"] for k, v in chapters.items()}, events=total,

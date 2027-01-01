@@ -58,6 +58,13 @@ DJL     : 'djl:'    -> mode(PROJECT) ;
 EJL     : 'ejl:'    -> mode(PROJECT) ;
 KNOWLEDGE : 'knowledge:' -> mode(PROJECT) ;
 
+// A stable qualified name and a mandatory positive revision. Only the
+// four versioned alternatives in ETOParser accept a REVISION suffix.
+MATH       : 'math:'       -> mode(PROJECT) ;
+APPLIES    : 'applies:'    -> mode(PROJECT) ;
+ASSUMPTION_TAG : 'assumption:' -> mode(PROJECT) ;
+REQUIRES   : 'requires:'   -> mode(PROJECT) ;
+
 // Instructional links and risk references share the final machine group.
 PROBLEM     : 'problem:'     -> mode(PROJECT) ;
 QUESTION    : 'question:'    -> mode(PROJECT) ;
@@ -86,15 +93,21 @@ fragment PROGRESSION options { caseInsensitive=true; }
     | 'bias' | 'failure' | 'interaction' | 'mitigation' | 'residual'
     | 'fallacy' | 'risk' | 'mitigates' | 'remains' | 'interacts' | 'assessment'
     ;
+fragment VERSIONED options { caseInsensitive=true; }
+    : 'math' | 'applies' | 'assumption' | 'requires'
+    ;
 fragment BINDING
     : PROGRESSION | [dD][eE][fF] | [uU][sS][eE][sS]
     | [mM][cC][mM][aA][sS] | [mM][uU][tT][aA][tT][iI][oO][nN]
     | [dD][jJ][lL] | [eE][jJ][lL] | [kK][nN][oO][wW][lL][eE][dD][gG][eE]
     ;
 fragment METHOD : 'alloy' | 'aba' | 'aspic' | 'delp' | 'adf' | 'cp' ;
-OTHER_CASE : BINDING ':' -> mode(PROJECT) ;
+OTHER_CASE : (BINDING | VERSIONED) ':' -> mode(PROJECT) ;
 INVALID_BINDING
     : [(,] HORIZONTAL* (BINDING | METHOD) (HORIZONTAL+ ':' | ':' (HORIZONTAL | [\r\n] | EOF))
+    // Keep "(assumption: finite inputs)" as prose, but reject a spaced pin.
+    | [(,] HORIZONTAL* VERSIONED (HORIZONTAL+ ':' HORIZONTAL* | ':' HORIZONTAL+)
+      [A-Za-z] [A-Za-z0-9-]* '.' [A-Za-z_]
     ;
 WORD    : LETTER_OR_NUMBER+ ;
 
@@ -124,6 +137,7 @@ AFTER_EOL   : EOL -> type(EOL), mode(DEFAULT_MODE) ;
 
 mode SYMBOL;
 NAME    : [A-Za-z_] [A-Za-z0-9_]* ;
+REVISION : '@' [1-9] [0-9]* ;
 DOT     : '.' ;
 COMMA   : ', ' -> mode(PROSE) ;
 CLOSE   : ').' -> mode(PROSE) ;

@@ -62,7 +62,145 @@ public final class ETOReferences {
     private final Map<String, Location> localOwners = new HashMap<>();
     private final List<Link> links = new ArrayList<>();
 
-    private ETOReferences() {}
+    private final MathScope math;
+
+    private ETOReferences(Map<String, Binding> previous) {
+        math = new MathScope(previous);
+    }
+
+    public enum MathKind { DEFINITION, RESULT, ASSUMPTION }
+    /** The exact authored body includes the dependency pins. Location is diagnostic only. */
+    public record Binding(Location owner, MathKind kind, String revision, String body,
+                          List<String> assumptions) {}
+    public record Resolution(List<Link> links, Map<String, Binding> bindings) {}
+
+    /** One active revision per qualified name. Declarations take effect after the whole group. */
+    static final class MathScope {
+        private final Map<String, Binding> bindings = new HashMap<>();
+        private final Map<String, Binding> previous;
+        private final Map<String, Location> unpinnedUses = new HashMap<>();
+
+        MathScope(Map<String, Binding> previous) {
+            this.previous = previous;
+        }
+
+        private record Key(String name, String revision) {
+            static Key of(ETOParser.ReferenceContext ref) {
+                String text = ref.getText();
+                int at = text.lastIndexOf('@');
+                return new Key(text.substring(ref.start.getText().length(), at), text.substring(at + 1));
+            }
+
+            // Canonical positive decimal strings, including revisions wider than a machine word.
+            boolean olderThan(String other) {
+                return revision.length() < other.length()
+                        || (revision.length() == other.length() && revision.compareTo(other) < 0);
+            }
+        }
+
+        private void resolveUses(Location from, List<ETOParser.ReferenceContext> refs, Set<String> group,
+                                 Map<ETOParser.ReferenceContext, Location> links) {
+            String file = from.site().file();
+            for (var ref : refs) {
+                if (ref instanceof ETOParser.DefinitionUseContext use) {
+                    String name = use.TOPIC().getText() + "." + use.NAME().getText();
+                    var target = bindings.get(name);
+                    if (target == null) {
+                        // A claim can introduce an unversioned definition in its own subtree.
+                        unpinnedUses.putIfAbsent(name, from);
+                    } else if (target.kind() == MathKind.DEFINITION
+                            && !group.contains("applies:" + name + "@" + target.revision())) {
+                        throw error(file, ref.start, "versioned definition requires applies:" + name
+                                + "@" + target.revision());
+                    }
+                }
+                boolean premise = ref instanceof ETOParser.AssumptionDependencyContext;
+                if (!premise && !(ref instanceof ETOParser.MathApplicationContext)) continue;
+                var key = Key.of(ref);
+                var target = bindings.get(key.name());
+                if (target == null) {
+                    throw error(file, ref.start, "unknown or premature dependency " + ref.getText());
+                }
+                if (premise != (target.kind() == MathKind.ASSUMPTION)) {
+                    throw error(file, ref.start, "wrong dependency kind for " + key.name());
+                }
+                if (!key.revision().equals(target.revision())) {
+                    throw error(file, ref.start, "expected " + key.name() + "@" + target.revision()
+                            + " at " + target.owner() + ", found " + ref.getText());
+                }
+                if (target.kind() == MathKind.DEFINITION && !group.contains("uses:" + key.name())) {
+                    throw error(file, ref.start, "versioned definition requires uses:" + key.name());
+                }
+                // Induction in source order: each earlier owner has already listed its
+                // inherited premises. Requiring those exact pins also rules out substitution.
+                for (String required : target.assumptions()) {
+                    if (!group.contains(required)) {
+                        throw error(file, ref.start, ref.getText() + " needs " + required);
+                    }
+                }
+                links.put(ref, target.owner());
+            }
+        }
+
+        // An isolated PPL document can check ownership but may lack earlier chapters.
+        Map<ETOParser.ReferenceContext, Location> check(Location from, Token label,
+                                                       ETOParser.BodyContext body, boolean isolated) {
+            var links = new HashMap<ETOParser.ReferenceContext, Location>();
+            String file = from.site().file();
+            var refs = body.annotation().reference();
+            var group = new HashSet<String>();
+            var assumptions = new ArrayList<String>();
+            ETOParser.ReferenceContext declaration = null;
+            for (var ref : refs) {
+                group.add(ref.getText());
+                if (ref instanceof ETOParser.AssumptionDependencyContext) assumptions.add(ref.getText());
+                if (ref instanceof ETOParser.MathDeclarationContext
+                        || ref instanceof ETOParser.AssumptionDeclarationContext) {
+                    if (declaration != null) throw error(file, ref.start, "one versioned owner per entry");
+                    declaration = ref;
+                }
+            }
+            // PPL resolves dependencies over its complete ordered source index.
+            if (!isolated) resolveUses(from, refs, group, links);
+            if (declaration == null) return links;
+            var key = Key.of(declaration);
+            if (label.getType() != ETOLexer.DEFINITION && group.stream().anyMatch(s -> s.startsWith("def:"))) {
+                throw error(file, declaration.start, "only D can own a definition");
+            }
+            MathKind kind;
+            if (declaration instanceof ETOParser.AssumptionDeclarationContext) {
+                if (label.getType() != ETOLexer.ASSUMPTION) {
+                    throw error(file, declaration.start, "only A can declare an assumption");
+                }
+                kind = MathKind.ASSUMPTION;
+            } else if (label.getType() == ETOLexer.DEFINITION) {
+                if (unpinnedUses.containsKey(key.name())) {
+                    throw error(file, declaration.start, "premature definition use at " + unpinnedUses.get(key.name()));
+                }
+                if (!group.contains("def:" + key.name())
+                        || group.stream().filter(s -> s.startsWith("def:")).count() != 1) {
+                    throw error(file, declaration.start, "versioned definition requires def:" + key.name());
+                }
+                kind = MathKind.DEFINITION;
+            } else if (label.getType() == ETOLexer.ROOT || label.getType() == ETOLexer.CLAIM) {
+                kind = MathKind.RESULT;
+            } else {
+                throw error(file, declaration.start, "only C or D can declare mathematics");
+            }
+            var binding = new Binding(from, kind, key.revision(), body.getText(), List.copyOf(assumptions));
+            var prior = bindings.putIfAbsent(key.name(), binding);
+            if (prior != null) {
+                throw error(file, declaration.start, key.name() + " already declared at " + prior.owner());
+            }
+            var old = previous.get(key.name());
+            if (old != null && (old.kind() != kind || key.olderThan(old.revision())
+                    || (key.revision().equals(old.revision()) && !old.body().equals(binding.body())))) {
+                throw error(file, declaration.start, "incompatible revision of " + key.name()
+                        + " relative to " + old.owner() + "@" + old.revision());
+            }
+            return links;
+        }
+    }
 
     /** Occurrences are local to one ETO, even when several outlines share a catalogue.
      *  Both the standalone resolver and PPL's isolated outline index use this check. */
@@ -142,7 +280,13 @@ public final class ETOReferences {
     /** Sources are in reading order. Supply older definition names and known citation titles explicitly. */
     public static List<Link> resolve(List<Source> sources, Map<Site, String> registered,
                                      Map<String, String> titles) {
-        var index = new ETOReferences();
+        return resolveVersioned(sources, registered, titles, Map.of()).links();
+    }
+
+    /** Check against the last reviewed declarations when available. Never infer a revision. */
+    public static Resolution resolveVersioned(List<Source> sources, Map<Site, String> registered,
+                                               Map<String, String> titles, Map<String, Binding> previous) {
+        var index = new ETOReferences(previous);
         // A finding can raise a question whose introduction comes in another outline.
         // Index those names without making later labels or definitions available.
         var trees = sources.stream().map(ETOReferences::parse).toList();
@@ -194,7 +338,7 @@ public final class ETOReferences {
         for (var site : registered.keySet()) {
             if (!index.labels.containsKey(site)) throw new IllegalArgumentException("Missing site " + site);
         }
-        return List.copyOf(index.links);
+        return new Resolution(List.copyOf(index.links), Map.copyOf(index.math.bindings));
     }
 
     private static IllegalArgumentException error(String file, Token at, String reason) {
@@ -240,7 +384,8 @@ public final class ETOReferences {
         String owner = registered.get(site);
         boolean definition = label.getType() == ETOLexer.DEFINITION;
         if (body.annotation() != null) {
-            var riskLinks = risks.check(from, body.annotation());
+            var targets = risks.check(from, body.annotation());
+            targets.putAll(math.check(from, label, body, false));
             var seen = new HashSet<String>();
             boolean hasEalName = false;
             for (var ref : body.annotation().reference()) {
@@ -271,8 +416,8 @@ public final class ETOReferences {
                     String target = outline(b.TOPIC().getText(), titles);
                     var to = labels.get(new Site(target, b.NAME().getText()));
                     link(from, ref.start, ref.getText(), earlier.contains(to) ? to : null);
-                } else if (riskLinks.containsKey(ref)) {
-                    link(from, ref.start, ref.getText(), riskLinks.get(ref));
+                } else if (targets.containsKey(ref)) {
+                    link(from, ref.start, ref.getText(), targets.get(ref));
                 } else if (definition && ref instanceof ETOParser.EalReferenceContext) {
                     if (hasEalName) throw error(file, ref.start, "ambiguous EAL term");
                     hasEalName = true;

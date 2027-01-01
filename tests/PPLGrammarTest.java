@@ -115,6 +115,11 @@ public final class PPLGrammarTest {
         reject("eto", "C₁ A.\n    G₁ B.\n    G₁ C.", "duplicate ETO label");
         reject("eto", "C₁ A (stage:t.A, stage:t.A).", "duplicate ETO reference");
         reject("eto", "C₁ A (question:t.A).\n    G₁ B (question:t.A).", "duplicate ETO question");
+        reject("eto", "C₁ A (assumption:meter.Stable@1).", "only A");
+        reject("eto", "C₁ A (math:power.Loss@1, def:power.Loss).", "only D");
+        reject("eto", "C₁ A.\n    A₁ B (math:meter.Bound@1).", "only C or D");
+        reject("eto", "C₁ A.\n    D₁ B (math:meter.Temp@1, def:meter.Other).", "def:meter.Temp");
+        reject("eto", "C₁ A (math:m.Limit@1).\n    C₂ B (math:m.Limit@2).", "already declared");
         reject("eto", "C₁ A.\n    G₁ B.\n            G₂ C.", "indentation");
         reject("ejl", "discipline D { proposition P { } }", "");
         String prop = "proposition P {statement \"x\" justification \"y\" scope \"z\"}";
