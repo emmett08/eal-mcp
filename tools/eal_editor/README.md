@@ -35,3 +35,31 @@ echo 'The engineer inferred the resistance.' | python -m eal_editor.nlp
 6. Use `repair.affected` with both old and new dependency edges when edits can change the graph. Run `repair.iterate` with a finite budget and retain any unresolved findings. Exhausted budgets, repeated states and stalls require further review.
 
 The test files contain executable examples for each interface. No command contacts a language model by default.
+
+## Check complete inventories
+
+Use `typed.check_claims` when the caller can identify the required derivations independently of the proposed records. Pass the predicate registers, expected predicates, branches, ordered parent IDs, guard statuses, quantifiers and representation layers. The first parent provides the source status. Each further parent supplies an independently required premise. The checker tests parent identities, witness scope, argument names, grounds, results and layer bindings. The manuscript adapter must resolve locators and verify the words at each one. See [test_typed.py](test_typed.py) for the schemas and omission tests.
+
+For `typed.check_definitions`, supply an independent mapping from terms to owners and a list of immediate prerequisites for each composite. Give each local declaration a rank earlier than its use. A cycle or an equal rank prevents a successful check. A missing row in an extract cannot remove its obligation from the independent inventory.
+
+## Preserve mathematical claims
+
+`repair.validate` protects literal TeX, recognised quantities, plain relation operands and their order. It rejects a change of SI prefix, even when the digits remain unchanged. Compare a proposed mathematical reformulation separately.
+
+```python
+from eal_editor.mathematics import verify_equivalence
+verify_equivalence("P=I²R", "R*I*I=P", {"P":"W", "I":"A", "R":"Ω"})
+verify_equivalence("6 kΩ", "6000 Ω", {})
+```
+
+The grammar accepts real quantities, parentheses, sums, products, division, integer powers from one to four and single comparisons. Use explicit multiplication to avoid ambiguity. The solver checks dimensions, exact SI scale factors, equality of domains and equivalence on that domain. A change that excludes zero current fails the domain check. Unsupported input, undecided proofs and empty domains raise an error. The grammar covers a subset of SI units. Interpretations of unmarked prose still require review.
+
+## Check a teaching example and its revision
+
+Use `lesson.verify` with an independently reviewed link between the source cue, the interpretation described in the note, the phrase that corrects it and the consequence. Supply the full ordered sentence lists and the warrant. The first corrective sentence must contain the repair. The final one must express the consequence. An optional Boolean contract checks that the rejected reading has a counterexample and that the corrected claim and its premises agree with the intended formulation. [test_lesson.py](test_lesson.py) includes an example. The compositor can place a Markdown footnote reference or a registered TeX `\nt` command after the exact quotation.
+
+`reassessment.run` invokes an explicitly selected writer and separate reviewer with JSON on standard input and output. `reassessment.assess` reviews an existing proposal. The reviewer receives an argument reconstruction schema and the exact proposal, paragraph and consumer context. Use `review_prompt` to export the same request for offline review. Check the returned record with `validate` before replay. Rejecting a proposal supplies the author with the outstanding findings. A repeated state, exhausted budget, malformed response or timeout supplies no approval. A successful decision covers only its bound revision and context.
+
+The adapter runs with the caller's privileges on POSIX. Each direction has a limit of 256 KiB, with a default timeout of 60 seconds per process. The caller selects trusted executables and decides which text may leave the machine. Separate executable arguments and distinct declared identities cannot prove that the models reason independently. Automated tests use deterministic JSON adapters. No language model credentials or network service are required.
+
+The [editorial workflow](../../.github/workflows/editorial.yml) runs the offline tests on pushes that change the package or workflow. Manual dispatch adds the English EWT parser test. The Rust workflow remains separate.

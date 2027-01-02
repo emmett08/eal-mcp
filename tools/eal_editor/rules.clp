@@ -42,6 +42,27 @@
   (definitions (term ?t) (site ?decl) (rank ?later&:(> ?later ?pos)))
   => (report ?s "DEF_FORWARD" (str-cat "Use of " ?t " precedes its definition at " ?decl ".")))
 
+(defrule indeterminate-order
+  (uses (term ?t) (site ?s) (rank ?pos))
+  (definitions (term ?t) (rank ?pos))
+  => (report ?s "DEF_ORDER" (str-cat "The declaration of " ?t " must precede this use.")))
+
+(defrule orphan-origin
+  (origins (site ?s) (predicate ?p))
+  (not (predicates (site ?s) (predicate ?p)))
+  => (report ?s "PRED_ORPHAN" (str-cat "The source refers to a missing predicate " ?p ".")))
+
+(defrule orphan-argument
+  (arguments (site ?s) (argument ?a))
+  (not (predicates (site ?s)))
+  => (report ?s "PRED_ORPHAN" (str-cat "No claim at this site takes the argument " ?a ".")))
+
+(defrule repeated-predicate
+  ?x <- (predicates (site ?s))
+  ?y <- (predicates (site ?s))
+  (test (< (fact-index ?x) (fact-index ?y)))
+  => (report ?s "PRED_DUPLICATE" "Use a distinct identifier for every claim."))
+
 (defrule unknown-predicate
   (predicates (site ?s) (predicate ?p))
   (not (signatures (predicate ?p)))
@@ -50,7 +71,7 @@
 (defrule wrong-subject
   (predicates (site ?s) (predicate ?p) (subject ?actual))
   (signatures (predicate ?p) (subject ?expected&~?actual))
-  => (report ?s "PRED_SUBJECT" (str-cat ?p " requires subject type " ?expected ". Found " ?actual ".")))
+  => (report ?s "PRED_SUBJECT" (str-cat "The subject of " ?p " must have type " ?expected ". Found " ?actual ".")))
 
 (defrule wrong-object
   (predicates (site ?s) (predicate ?p) (object ?actual))

@@ -25,6 +25,13 @@ class DefinitionTests(unittest.TestCase):
         self.assertEqual(codes(definitions=definitions, uses=uses), {"DEF_FORWARD"})
         self.assertEqual(codes(definitions=definitions * 2), {"DEF_DUPLICATE"})
 
+    def test_equal_ranks_cannot_justify_mutual_definitions(self):
+        definitions = [dict(site="Q", term="reading", rank=1), dict(site="Z", term="signed", rank=1)]
+        uses = [dict(site="Q", term="signed", rank=1), dict(site="Z", term="reading", rank=1)]
+        found = codes(definitions=definitions, uses=uses)
+        self.assertIn("DEF_ORDER", found)
+        self.assertIn("DEF_CYCLE", found)
+
     def test_untrusted_text_is_data(self):
         name = 'é Ω"))) (assert (issue))'
         got = check({"uses": [dict(site="D", term=name, rank=2)]})
@@ -62,6 +69,15 @@ class SignatureTests(unittest.TestCase):
         self.assertFalse(codes(**rows))
         rows["origins"][0].update(status="unlicensed")
         self.assertEqual(codes(**rows), {"STATUS_TRANSITION"})
+
+    def test_removing_a_predicate_does_not_erase_the_missing_premise(self):
+        rows = dict(signatures=[predicate()], predicates=[dict(site="Q", **predicate())],
+                    required=[dict(predicate="infers", argument="premises")],
+                    transitions=[dict(status="measurement", predicate="infers")],
+                    origins=[dict(site="Q", status="measurement", predicate="infers")])
+        self.assertEqual(codes(**rows), {"PRED_ARGUMENT"})
+        del rows["predicates"]
+        self.assertIn("PRED_ORPHAN", codes(**rows))
 
     def test_report_keeps_status(self):
         rows = dict(signatures=[predicate("reports", result="same")],

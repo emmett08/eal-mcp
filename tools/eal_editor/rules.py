@@ -12,6 +12,7 @@ The optional proofs table contains the keyword arguments of prove(). It
 checks explicitly supplied semantic contracts, never arbitrary prose.
 """
 
+from collections import defaultdict
 import re
 from pathlib import Path
 
@@ -143,6 +144,55 @@ def _load(env, facts):
             template.assert_fact(**data)
 
 
+def definition_graph(facts):
+    """Associate uses with the term declared at their site.
+
+    A site with several successive definitions must give each use the rank
+    immediately before or at its own declaration. A use following the final
+    declaration at that site has no enclosing declaration.
+    """
+    graph = {}
+    sites = defaultdict(list)
+    for row in facts.get("definitions", ()):
+        sites[row["site"]].append((row["rank"], row["term"]))
+        graph[row["term"]] = set()
+    for rows in sites.values():
+        rows.sort()
+    for row in facts.get("uses", ()):
+        owners = sites.get(row["site"], ())
+        if not owners:
+            continue
+        owner = owners[0] if len(owners) == 1 else next(
+            (item for item in owners if item[0] >= row["rank"]), None)
+        if owner:
+            graph[owner[1]].add(row["term"])
+    return graph
+
+
+def cycles(graph):
+    """Yield paths ending in a repeated term. No recursion limit on long chains."""
+    done = set()
+    for start in sorted(graph):
+        if start in done:
+            continue
+        active = {start: 0}
+        path = [start]
+        stack = [iter(sorted(graph[start]))]
+        while stack:
+            item = next(stack[-1], None)
+            if item is None:
+                stack.pop()
+                last = path.pop()
+                del active[last]
+                done.add(last)
+            elif item in active:
+                yield path[active[item]:] + [item]
+            elif item not in done and item in graph:
+                active[item] = len(path)
+                path.append(item)
+                stack.append(iter(sorted(graph[item])))
+
+
 def check(facts: dict[str, list[dict]]) -> list[dict]:
     """Check one snapshot. An empty result applies only to the facts supplied."""
     env = clips.Environment()
@@ -152,6 +202,10 @@ def check(facts: dict[str, list[dict]]) -> list[dict]:
     _load(env, facts)
     env.run()
     issues = [dict(fact) for fact in env.facts() if fact.template.name == "issue"]
+    owners = {row["term"]: row["site"] for row in facts.get("definitions", ())}
+    for cycle in cycles(definition_graph(facts)):
+        issues.append(dict(site=owners[cycle[0]], code="DEF_CYCLE",
+                           message="Circular definition dependency " + " → ".join(cycle)))
     for row in facts.get("proofs", []):
         issues.extend(prove(**row))
     return sorted(issues, key=lambda r: (r["site"], r["code"], r["message"]))
